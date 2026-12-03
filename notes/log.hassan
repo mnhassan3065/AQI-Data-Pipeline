@@ -12,3 +12,7 @@
 - Evidence for E3: missing hours common (incl. 00:00).
 - TODO: check duplicates in breathe_staging (caused by the import).
 - sql/views.sql: 6 views created (fixed MeasurementDateGMT line break; nodata view now matches same site). 73 active LAQN sites.
+
+2026-12-03
+- Committed + pushed LAQN loaders, SQL files (0affcf8).
+- Reorganised project into catch/, database/, web/ (c5b5d45). Paths updated in xmltojson.py, projectinitdb.sh, project-bottle.py. Run everything from main folder.
