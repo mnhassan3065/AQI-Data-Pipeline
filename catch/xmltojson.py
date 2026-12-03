@@ -60,7 +60,7 @@ proc = PySaxonProcessor(license=False)
 
 xsltproc = proc.new_xslt30_processor()
 srcxmldoc = proc.parse_xml( xml_text = xmltxt )
-executable = xsltproc.compile_stylesheet(stylesheet_file="lonaqn-transform.xslt")
+executable = xsltproc.compile_stylesheet(stylesheet_file="catch/lonaqn-transform.xslt")
 outxmldoc = executable.transform_to_string(xdm_node=srcxmldoc)
 
 #with open('lonaqn-test.xml') as fd:

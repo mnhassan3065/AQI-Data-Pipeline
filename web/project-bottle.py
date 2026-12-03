@@ -9,6 +9,8 @@ import sqlalchemy as db
 from flask import Flask, jsonify
 from sqlalchemy.exc import SQLAlchemyError
 
+import pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from config import get_config
 
 app = Flask(__name__)
