@@ -1,0 +1,14 @@
+
+2026-11-27
+- Proposal v2 (supervisor's 8 points) submitted before 14:00. AI declaration due 28 Nov.
+- Final project = AQI-Data-Pipeline. 
+- DB: airquality set up (projectinitdb.sh, .env). Added tables.sql, procs.sql.
+- lonaqn.py written + debugged. lonaqn_staging loaded.
+- Next: xmltojson.py (LAQN readings), views.sql, git commit.
+
+2026-12-01
+- xmltojson.py working (LAQN readings -> lonaqn_sensordata_staging). Fixed: breathe import (was re-running Breathe loader!), table name, year %Y, URL, xslt filename, xdm_node, xmltodict.parse, date format.
+- Test MY1 (30 Nov): 175 rows = 25 h x 7 pollutants. With values: SO2 24, O3 23, NO2/NO/NOx 19, CO 0, PM10 0. No PM2.5.
+- Evidence for E3: missing hours common (incl. 00:00).
+- TODO: check duplicates in breathe_staging (caused by the import).
+- sql/views.sql: 6 views created (fixed MeasurementDateGMT line break; nodata view now matches same site). 73 active LAQN sites.

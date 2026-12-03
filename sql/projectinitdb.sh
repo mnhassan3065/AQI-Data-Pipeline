@@ -18,7 +18,7 @@ fi
 : "${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env or the environment}"
 : "${MYSQL_DATABASE:?Set MYSQL_DATABASE in .env or the environment}"
 
-INITDBSCRIPT="projectinitdb.sql"
+INITDBSCRIPT="sql/projectinitdb.sql"
 
 echo "INFO: Setting up project database"
 echo "INFO: Using script: ${INITDBSCRIPT}"
