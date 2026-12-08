@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+
+<head>
+<title>Test Table 4</title>
+<link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
+<script src="js/jquery.js"></script> 
+<script src="js/jquery-ui.min.js"></script>
+<script src="js/jquery.jtable.min.js"></script>
+<script language="javascript">
+
+url = "/listsensors" ; 
+
+</script>
+
+</head>
+<body>
+<p>Test Table</p>
+<div id="testtable"></div>
+
+<script type="text/javascript">
+$(document).ready(function() {
+$("#testtable").jtable({
+    title: 'Breathe Sensor Data',
+//    paging: true,
+//    pageSize: 2,
+    sorting: true,
+//    defaultSorting: 'SiteCode ASC',
+    actions: {
+        listAction: '/breathesensordatatb'
+//,
+//        createAction: '/listsensorstb',
+//        updateAction: '/listsensorstb',
+//        deleteAction: '/listsensorstb'
+    },
+    fields: {
+DateTime: { title: 'DateTime' },
+Duration: { title: 'Duration' },
+RatificationStatus: { title: 'RatificationStatus' },
+ScaledValue: { title: 'ScaledValue' },
+SensorContract: { title: 'SensorContract' },
+SiteCode: { title: 'SiteCode' },
+Source: { title: 'Source' },
+Species: { title: 'Species' },
+Units: { title: 'Units' }
+    }
+});
+$("#testtable").jtable('load');
+});
+
+</script>
+
+</body>
+
+</html>
+

@@ -6,6 +6,7 @@ import json
 import requests
 
 import sqlalchemy as db
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,6 @@ apikey = Config.get('Breathe', 'APIKEY')
 
 mysqldbconnstring = Config.get('MYSQLDB', 'CONNSTR')
 
-logging.info("DB Connstring: " + mysqldbconnstring) 
 logging.info("Attempting to connect to db...")
 
 engine = db.create_engine(mysqldbconnstring, echo=True)
@@ -73,18 +73,20 @@ for sensor in data:
     except:
         mydatetime = None
 
-    stmt = db.insert(StagingTable).values( Species = sensor['Species'],
+    stmt = mysql_insert(StagingTable).values( Species = sensor['Species'],
         Source = sensor['Source'],
         Units = sensor['Units'],
         SiteCode = sensor['SiteCode'],
         DateTime = mydatetime,
         Duration = sensor['Duration'],
-        ScaledValue = sensor['ScaledValue'] if sensor['ScaledValue'] else None,
+        ScaledValue = sensor['ScaledValue'],
         RatificationStatus = sensor['RatificationStatus'],
         SensorContract = sensor['SensorContract']
         )
+    stmt = stmt.on_duplicate_key_update({c.name: stmt.inserted[c.name] for c in StagingTable.columns})
 
     res = dbconn.execute(stmt) 
-    dbconn.commit()
+
+dbconn.commit()
 
 logging.info('Done.')

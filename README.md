@@ -1,7 +1,9 @@
 AQI Data Pipeline
-London air quality data pipeline: BSc Computing final-year project (Birkbeck, University of London)
+
+London air quality data pipeline
 
 Process:
+
 Collects air quality data from Breathe London and the London Air Quality Network (LAQN), 
 stores it in a MySQL database and shows it through a small web server
 
@@ -21,42 +23,42 @@ The scripts look for project.ini, .env and log/ in the main folder.
 Setup:
 
 Create the Python virtual environment and install the packages:
-python3 -m venv venv
-. venv/bin/activate
-pip install -r requirements.txt
+    python3 -m venv venv
+    . venv/bin/activate
+    pip install -r requirements.txt
 
 Switch the venv on before running any .py file: 
-. venv/bin/activate
+    . venv/bin/activate
 
 Create the settings files: 
-cp .env.example .env 
-chmod 600 .env
+    cp .env.example .env 
+    chmod 600 .env
 
 Edit .env and project.ini : 
-database user,
-password and database name,
-Breathe API key.
+    database user,
+    password and database name,
+    Breathe API key.
 
 The user, password and database must be the same in both files.
 
 Create the database user and database (asks for the sudo password, then the MySQL root password):
-sudo -E ./database/projectinitdb.sh
+    sudo -E ./database/projectinitdb.sh
 
 Create the tables, procedure and views (asks for the project user's password):
-mysql -u project -p airquality < database/tables.sql 
-mysql -u project -p airquality < database/procs.sql
-Run views.sql only after catch/lonaqn.py and catch/xmltojson.py have run once (the views need the LAQN tables):
-mysql -u project -p airquality < database/views.sql
+    mysql -u project -p airquality < database/tables.sql 
+    mysql -u project -p airquality < database/procs.sql
+    Run views.sql only after catch/lonaqn.py and catch/xmltojson.py have run once (the views need the LAQN tables):
+    mysql -u project -p airquality < database/views.sql
 
 Main folder:
 
-.env.example:Template for .env. Copy to .env and fill in. (.env is gitignored)
+    .env.example:Template for .env. Copy to .env and fill in. (.env is gitignored)
 
 project.ini:Settings for the loaders:
-[MYSQLDB] CONNSTR,
-[Breathe] URLROOT and APIKEY,
-[LonAQN] URLROOT,
-DEFGROUPNAME and DEFFORMAT. (gitignored)
+    [MYSQLDB] CONNSTR,
+    [Breathe] URLROOT and APIKEY,
+    [LonAQN] URLROOT,
+    DEFGROUPNAME and DEFFORMAT. (gitignored)
 
 config.py: Reads the settings from .env. Used by the web server and the tests.
 requirements.txt: Python packages needed to run the project.
@@ -163,25 +165,25 @@ The tests, CI workflow and Dockerfile still use the old file paths (before the c
 Todo:
 
 catch : 
-lonaqn.sh, 
-xmltojson.sh (wrappers), 
-getLonAQNAllSiteCodesDailyCMDs.sh, 
-doLonAQNDailyUpdate.sh 
-(daily LAQN download for all active sites), 
-mgmt.py (update buttons), 
-cron schedule 
+    lonaqn.sh, 
+    xmltojson.sh (wrappers), 
+    getLonAQNAllSiteCodesDailyCMDs.sh, 
+    doLonAQNDailyUpdate.sh 
+    (daily LAQN download for all active sites), 
+    mgmt.py (update buttons), 
+    cron schedule 
 
 database : getLonAQNAllSiteCodesDailyCMDs.sql, 
-cleanuplonaqmsensordata.sql, 
-primary keys (no duplicates), 
-backups
+    cleanuplonaqmsensordata.sql, 
+    primary keys (no duplicates), 
+    backups
 
 web : 
-jTable pages, 
-Leaflet maps, 
-LAQN exclude-list page, 
-charts, 
-PDF reports, 
-templates
+    jTable pages, 
+    Leaflet maps, 
+    LAQN exclude-list page, 
+    charts, 
+    PDF reports, 
+    templates
 
 forecast: persistence, ARIMA, multiple linear regression, principal component regression, random forest, XGBoost (from February 2027)

@@ -7,6 +7,7 @@ import urllib3
 import xmltodict, json
 import pprint
 import sqlalchemy as db
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from saxonche import *
 from datetime import date, timedelta, datetime
 
@@ -70,7 +71,6 @@ o = xmltodict.parse( outxmldoc )
 
 mysqldbconnstring = Config.get('MYSQLDB', 'CONNSTR')
 
-logging.info("DB Connstring: " + mysqldbconnstring)
 logging.info("Attempting to connect to db...")
 
 engine = db.create_engine(mysqldbconnstring, echo=True)
@@ -106,18 +106,19 @@ for measurements in data['AirQualityData']['RawAQData']['Data']:
 
     try:
         while True:    
-            stmt = db.insert(StagingTable).values( SiteCode = sitecode,
+            stmt = mysql_insert(StagingTable).values( SiteCode = sitecode,
                 MeasurementDateGMT = mymeasurementdategmt,
                 Species = measurements['Data' + str(i) + 'Species'],
                 Unit = measurements['Data' + str(i) + 'Unit'],
                 Data = measurements['Data' + str(i)] if measurements['Data' + str(i)] else None
             )
+            stmt = stmt.on_duplicate_key_update({c.name: stmt.inserted[c.name] for c in StagingTable.columns})
             
             res = dbconn.execute(stmt)
-            dbconn.commit()
+            
             i = i + 1
-    except Exception as e:
-         print ( repr(e) )
+    except KeyError:
+        
          i = 1
 
 #print(data)
@@ -125,5 +126,6 @@ for measurements in data['AirQualityData']['RawAQData']['Data']:
 #pp = pprint.PrettyPrinter(indent=4)
 #pp.pprint(json.dumps(data))
 
+dbconn.commit()
 
 logging.info('Done.')

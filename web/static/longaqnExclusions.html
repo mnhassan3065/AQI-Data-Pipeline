@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+
+<head>
+<title>Lon AQN Exclusions</title>
+<link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
+<script src="js/jquery.js"></script> 
+<script src="js/jquery-ui.min.js"></script>
+<script src="js/jquery.jtable.min.js"></script>
+
+<script language="javascript">
+
+function updateExclusion(sitecode) {
+    $.post('/updatelonaqnexclusion', { "SiteCode": sitecode }, function(data, status) {
+        
+//        alert(status);
+    });
+}
+
+</script>
+
+</head>
+<body>
+<p>Lon AQN Exclusions</p>
+<div id="edittable"></div>
+
+<script type="text/javascript">
+
+$(document).ready(function() {
+    $("#edittable").jtable({
+        title: 'Lon AQN Site Exclusion List',
+//    paging: true,
+//    pageSize: 2,
+//        sorting: true,
+//    defaultSorting: 'SiteCode ASC',
+        actions: {
+            listAction: '/getlonaqnexclusion',
+//            createAction: '/lonaqnexclusion',
+//            updateAction: '/updatelonaqnexclusion',
+//            deleteAction: '/lonaqnexclusion'
+        },
+        fields: {
+            SiteCode: { title: 'SiteCode' },
+            ExcludedSiteCode: { title: 'Excluded' , display: function(data, type, row, meta) { return $('<input type="CheckBox" onchange="updateExclusion(\'' + data.record.SiteCode + '\');"' + ( !data.record.ExcludedSiteCode ? '' : ' checked ' ) + '>');  } }
+        }
+     });
+     $("#edittable").jtable('load');
+});
+
+</script>
+
+</body>
+
+</html>
+

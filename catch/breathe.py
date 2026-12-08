@@ -23,7 +23,6 @@ apikey = Config.get('Breathe', 'APIKEY')
 
 mysqldbconnstring = Config.get('MYSQLDB', 'CONNSTR')
 
-logging.info("DB Connstring: " + mysqldbconnstring) 
 logging.info("Attempting to connect to db...")
 
 engine = db.create_engine(mysqldbconnstring, echo=True)

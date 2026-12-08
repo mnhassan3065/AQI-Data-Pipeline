@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+
+<head>
+<title>Leaflet Test Breathe</title>
+<link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
+<link rel="stylesheet" type="text/css" href="css/leaflet.css" />
+<link rel="stylesheet" type="text/css" href="css/mymaps.css" />
+
+<script src="js/jquery.js"></script> 
+<script src="js/jquery-ui.min.js"></script>
+<script src="js/jquery.jtable.min.js"></script>
+
+<script src="js/leaflet.js"></script>
+
+<script language="javascript">
+
+url = "/listsensors" ; 
+
+
+</script>
+
+</head>
+<body>
+<p>Leaflet Test Breathe</p>
+<div id="map"></div>
+<div id="testtable"></div>
+
+<script type="text/javascript">
+$(document).ready(function() {
+$("#testtable").jtable({
+    title: 'Breathe Sensor List',
+//    paging: true,
+//    pageSize: 2,
+    sorting: true,
+//    defaultSorting: 'SiteCode ASC',
+    actions: {
+        listAction: '/breathelistsensorstb'
+//,
+//        createAction: '/listsensorstb',
+//        updateAction: '/listsensorstb',
+//        deleteAction: '/listsensorstb'
+    },
+    fields: {
+       Borough: { title: 'Borough' },
+       DeviceCode: { title: 'DeviceCode' },
+DistanceToKerb: { title: 'DistanceToKerb' },
+EndDate: { title: 'EndDate' },
+Facility: { title: 'Facility' },
+InstallationCode: { title: 'InstallationCode' },
+Latitude: { title: 'Latitude' },
+Longitude: { title: 'Longitude' },
+PowerTag: { title: 'PowerTag' },
+SensorContract: { title: 'SensorContract' },
+SensorHeightAboveGround: { title: 'SensorHeightAboveGround' },
+SiteClassification: { title: 'SiteClassification' },
+SiteCode: { title: 'SiteCode', display: function(data, type, row, meta) { return $('<a href="javascript:showSiteCodeLocation(\'' + data.record.SiteCode + '\',\'' + data.record.SiteName + '\',' + data.record.Latitude + ',' + data.record.Longitude + ')">' + data.record.SiteCode + '</a>'); } },
+SiteDescription: { title: 'SiteDescription' },
+SiteLocationType: { title: 'SiteLocationType' },
+SiteName: { title: 'SiteName' },
+SitePhotoURL: { title: 'SitePhotoURL' },
+SponsorName: { title: 'SponsorName' },
+StartDate: { title: 'StartDate' }
+    }
+});
+$("#testtable").jtable('load');
+});
+
+</script>
+
+<script type="text/javascript">
+
+	const map = L.map('map').setView([51.505, -0.09], 13);
+
+	const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+		maxZoom: 19,
+		attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+	}).addTo(map);
+
+	const marker = L.marker([51.5, -0.09]).addTo(map)
+		.bindPopup('<b>Hello world!</b><br />I am a popup.').openPopup();
+
+	const circle = L.circle([51.508, -0.11], {
+		color: 'red',
+		fillColor: '#f03',
+		fillOpacity: 0.5,
+		radius: 500
+	}).addTo(map).bindPopup('I am a circle.');
+
+	const polygon = L.polygon([
+		[51.509, -0.08],
+		[51.503, -0.06],
+		[51.51, -0.047]
+	]).addTo(map).bindPopup('I am a polygon.');
+
+
+	const popup = L.popup()
+		.setLatLng([51.513, -0.09])
+		.setContent('I am a standalone popup.')
+		.openOn(map);
+
+	function onMapClick(e) {
+		popup
+			.setLatLng(e.latlng)
+			.setContent(`You clicked the map at ${e.latlng.toString()}`)
+			.openOn(map);
+	}
+
+// Wrapper Code For Our JTable
+        function showSiteCodeLocation(sc, name, lat, lng)
+        {
+            popup
+              .setLatLng( [ lat , lng ] )
+              .setContent('SiteCode: ' + sc + ' at (' + lat + ',' + lng + ')<br />' + name)
+              .openOn(map);
+        }
+
+	map.on('click', onMapClick);
+
+</script>
+
+
+</body>
+
+</html>
+

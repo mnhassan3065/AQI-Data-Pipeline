@@ -22,3 +22,8 @@ listsensors.raw.json*
 .DS_Store
 .idea/
 .vscode/
+catch/getLonAQNAllSiteCodesDaily.sh
+backup/
+pdf/
+png/
+.~lock.*

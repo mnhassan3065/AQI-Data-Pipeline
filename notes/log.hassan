@@ -1,18 +1,68 @@
 
 2026-11-27
-- Proposal v2 (supervisor's 8 points) submitted before 14:00. AI declaration due 28 Nov.
-- Final project = AQI-Data-Pipeline. 
-- DB: airquality set up (projectinitdb.sh, .env). Added tables.sql, procs.sql.
-- lonaqn.py written + debugged. lonaqn_staging loaded.
-- Next: xmltojson.py (LAQN readings), views.sql, git commit.
+Proposal v2 (supervisor's 8 points) submitted before 14:00. AI declaration due 28 Nov.
+Final project = AQI-Data-Pipeline. 
+DB: airquality set up (projectinitdb.sh, .env). Added tables.sql, procs.sql.
+lonaqn.py written + debugged. lonaqn_staging loaded.
+Next: xmltojson.py (LAQN readings), views.sql, git commit.
 
 2026-12-01
-- xmltojson.py working (LAQN readings -> lonaqn_sensordata_staging). Fixed: breathe import (was re-running Breathe loader!), table name, year %Y, URL, xslt filename, xdm_node, xmltodict.parse, date format.
-- Test MY1 (30 Nov): 175 rows = 25 h x 7 pollutants. With values: SO2 24, O3 23, NO2/NO/NOx 19, CO 0, PM10 0. No PM2.5.
-- Evidence for E3: missing hours common (incl. 00:00).
-- TODO: check duplicates in breathe_staging (caused by the import).
-- sql/views.sql: 6 views created (fixed MeasurementDateGMT line break; nodata view now matches same site). 73 active LAQN sites.
+xmltojson.py working (LAQN readings -> lonaqn_sensordata_staging). Fixed: breathe import (was re-running Breathe loader!), table name, year %Y, URL, xslt filename, xdm_node, xmltodict.parse, date format.
+Test MY1 (30 Nov): 175 rows = 25 h x 7 pollutants. With values: SO2 24, O3 23, NO2/NO/NOx 19, CO 0, PM10 0. No PM2.5.
+Evidence for E3: missing hours common (incl. 00:00).
+TODO: check duplicates in breathe_staging (caused by the import).
+sql/views.sql: 6 views created (fixed MeasurementDateGMT line break; nodata view now matches same site). 73 active LAQN sites.
 
 2026-12-03
-- Committed + pushed LAQN loaders, SQL files (0affcf8).
-- Reorganised project into catch/, database/, web/ (c5b5d45). Paths updated in xmltojson.py, projectinitdb.sh, project-bottle.py. Run everything from main folder.
+Committed + pushed LAQN loaders, SQL files.
+Reorganised project into catch/, database/, web/. Paths updated in xmltojson.py, projectinitdb.sh, project-bottle.py. Run everything from main folder.
+
+2026-12-03
+Committed + pushed LAQN loaders and SQL files.
+Reorganised project into catch/, database/, web/. Paths updated in xmltojson.py, projectinitdb.sh, project-bottle.py.
+README rewritten for the new layout.
+catch/xmltojson.sh: wrapper added (-s site, -d yesterday, -a/-b date range). Fixed path + missing .py. Tested -h and missing site code.
+catch/lonaqn.sh: wrapper added, path updated. Tested -h.Next: daily LAQN download (getLonAQNAllSiteCodesDailyCMDs.sql/.sh, doLonAQNDailyUpdate.sh).
+- GR8, HG1: LAQN API returns 'Request Error' page. AZ99: no readings. All 3 excluded via toggle_exclude_sitecode. Include list now 70.
+- breathe_staging had each installation 6x (1,974 rows, 329 installations), de-duplicated. breathe_sensordata_staging clean (534). All 4 staging tables now clean.
+
+03-12-2026 (late)
+web/project-bottle.py replaced with the full version (project.ini, jTable routes, exclude list, pdf/png/log lists)
+Chart and report imports commented out until those files are written
+pip install bottle reportlab
+Tested: curl /breathelistsensorstb returns "Records":[...] OK
+
+04-12-2026
+web/static: downloaded jQuery 3.7.1, jQuery UI 1.14.2, jTable 2.5.0, Leaflet 1.9.4 from official sites
+Wrote testtable2-5.html (jTable): Breathe sites, LAQN sites, Breathe readings, LAQN readings - all working
+testtable5 slow (8,850 rows, no paging)todo: server-side paging
+
+06-12-2026
+Backup: mysqldump --no-tablespaces -> backup/ (gitignored)
+Primary keys added: lonaqn_staging(SiteCode), lonaqn_sensordata_staging(SiteCode, Species, MeasurementDateGMT), breathe_sensordata_staging(SiteCode, Species, DateTime)
+xmltojson.py: upsert (mysql insert + on_duplicate_key_update) - rerun safe, no duplicates
+Test MY1 01-12-2026: 1 hour per species before -> 24 after; total 9011 stays 9011 on rerun
+Found: daily download misses late LAQN data - todo: fetch last 3 days
+- lonaqn.py: removed duplicate copy in file, upsert added - rerun OK, 258 sites stays 258
+- getLonAQNAllSiteCodesDailyCMDs.sql: daily update now fetches last 3 days (-a/-b) instead of yesterday (-d)
+- Ran daily update: valid site-days 200 -> 825 (27% -> 47%), late data filled by upsert
+- views.sql rewritten: CREATE OR REPLACE, JOIN ... ON, NOT EXISTS, HAVING COUNT(Data)=0, removed DISTINCT (PK) - include list 70, nodata sites 16
+- Next: step 4 indexes/EXPLAIN, step 5 normalise species/units, step 6 transactions + daily backup, step 7 ERD + data dictionary
+
+07-12-2026
+- Report/chart files rewritten (correct class names), all 4 imports on in project-bottle.py
+- testchart.html created - chart, 3 PDF reports, paging all working
+- Normalisation: checked Species -> Unit (LAQN, Breathe) and SiteCode -> SensorContract (Breathe) - all hold
+- database/species.sql: lonaqn_species table (9 pollutants, unit stored once) + vw_lonaqn_unit_mismatch check view - 0 mismatches
+- Transactions: xmltojson.py commits once per site (all or nothing), except KeyError only (real DB errors no longer hidden) - MY1 20-11 +175 rows, 2.3s
+- database/backup.sh: gzip mysqldump, keeps 14 days, runs at end of doLonAQNDailyUpdate.sh
+- Fixed getlonaqnexclusion(): lonaqn_sensordata -> lonaqn_excludetb (sorting crash)
+- vw_lonaqn_getactivesensorsnodata: now joined to vw_lonaqn_activesites (active only)
+- database/views_summary.sql: daily min/max/mean, NO2 hourly DAQI band (CASE), PM daily DAQI band, NO2 hours > 200 (HAVING), sites with all 4 forecast pollutants (division) - all Low, no exceedances, 4 sites
+- database/union_networks.sql: breathe_species_map (NO2, PM25 -> LAQN names, FK), vw_all_readings (UNION ALL both networks)
+- vw_lonaqn_sitesensordatatb: named columns instead of a.* (20 columns, 34530 rows)
+- Found: old toggle procedure (rename to 'DELETE' then delete) broken by fk_excluded_site -> ERROR 1452 when un-excluding
+- procs.sql rewritten: IF EXISTS ... DELETE ELSE INSERT. Tested: exclude/un-exclude MY1 OK, unknown site ZZZ rejected by FK
+- docs/: airquality_db_erd.pdf (ERD from PlantUML), data_dictionary.docx
+- docs/: data_dictionary.docx (edited) + data_dictionary.md (pandoc -t gfm from the docx), airquality_db_erd.pdf
+- docs/data_dictionary.md: cleaned (empty headings removed),matches docx

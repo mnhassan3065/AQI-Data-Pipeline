@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+
+<head>
+<title>Test Table 2</title>
+<link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
+<script src="js/jquery.js"></script> 
+<script src="js/jquery-ui.min.js"></script>
+<script src="js/jquery.jtable.min.js"></script>
+<script language="javascript">
+
+url = "/listsensors" ; 
+
+
+</script>
+
+</head>
+<body>
+<p>Test Table</p>
+<div id="testtable"></div>
+
+<script type="text/javascript">
+$(document).ready(function() {
+$("#testtable").jtable({
+    title: 'Breathe Sensor List',
+//    paging: true,
+//    pageSize: 2,
+    sorting: true,
+//    defaultSorting: 'SiteCode ASC',
+    actions: {
+        listAction: '/breathelistsensorstb'
+//,
+//        createAction: '/listsensorstb',
+//        updateAction: '/listsensorstb',
+//        deleteAction: '/listsensorstb'
+    },
+    fields: {
+       Borough: { title: 'Borough' },
+       DeviceCode: { title: 'DeviceCode' },
+DistanceToKerb: { title: 'DistanceToKerb' },
+EndDate: { title: 'EndDate' },
+Facility: { title: 'Facility' },
+InstallationCode: { title: 'InstallationCode' },
+Latitude: { title: 'Latitude' },
+Longitude: { title: 'Longitude' },
+PowerTag: { title: 'PowerTag' },
+SensorContract: { title: 'SensorContract' },
+SensorHeightAboveGround: { title: 'SensorHeightAboveGround' },
+SiteClassification: { title: 'SiteClassification' },
+SiteCode: { title: 'SiteCode' },
+SiteDescription: { title: 'SiteDescription' },
+SiteLocationType: { title: 'SiteLocationType' },
+SiteName: { title: 'SiteName' },
+SitePhotoURL: { title: 'SitePhotoURL' },
+SponsorName: { title: 'SponsorName' },
+StartDate: { title: 'StartDate' }
+    }
+});
+$("#testtable").jtable('load');
+});
+
+</script>
+
+</body>
+
+</html>
+

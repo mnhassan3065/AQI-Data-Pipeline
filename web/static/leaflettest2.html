@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+
+<head>
+<title>Leaflet Test Lon AQN</title>
+<link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
+<link rel="stylesheet" type="text/css" href="css/leaflet.css" />
+<link rel="stylesheet" type="text/css" href="css/mymaps.css" />
+
+<script src="js/jquery.js"></script> 
+<script src="js/jquery-ui.min.js"></script>
+<script src="js/jquery.jtable.min.js"></script>
+<script src="js/leaflet.js"></script>
+
+<script language="javascript">
+
+url = "/listsensors" ; 
+
+
+</script>
+
+</head>
+<body>
+<p>Leaflet Test Lon AQN</p>
+<div id="map"></div>
+<div id="testtable"></div>
+
+<script type="text/javascript">
+$(document).ready(function() {
+$("#testtable").jtable({
+    title: 'Lon AQN Sensor List',
+//    paging: true,
+//    pageSize: 2,
+    sorting: true,
+//    defaultSorting: 'SiteCode ASC',
+    actions: {
+        listAction: '/lonaqnlistsensorstb'
+//,
+//        createAction: '/listsensorstb',
+//        updateAction: '/listsensorstb',
+//        deleteAction: '/listsensorstb'
+    },
+    fields: {
+DataManager: { title: 'DataManager' },
+DataOwner: { title: 'DataOwner' },
+DateClosed: { title: 'DateClosed' },
+DateOpened: { title: 'DateOpened' },
+DisplayOffsetX: { title: 'DisplayOffsetX' },
+DisplayOffsetY: { title: 'DisplayOffsetY' },
+Latitude: { title: 'Latitude' },
+LatitudeWGS84: { title: 'LatitudeWGS84' },
+LocalAuthorityCode: { title: 'LocalAuthorityCode' },
+LocalAuthorityName: { title: 'LocalAuthorityName' },
+Longitude: { title: 'Longitude' },
+LongitudeWGS84: { title: 'LongitudeWGS84' },
+SiteCode: { title: 'SiteCode', display: function(data, type, row, meta) { return $('<a href="javascript:showSiteCodeLocation(\'' + data.record.SiteCode + '\',\'' + data.record.SiteName + '\',' + data.record.Latitude + ',' + data.record.Longitude + ')">' + data.record.SiteCode + '</a>'); } },
+SiteLink: { title: 'SiteLink' },
+SiteName: { title: 'SiteName' },
+SiteType: { title: 'SiteType' }
+    }
+});
+$("#testtable").jtable('load');
+});
+
+</script>
+
+<script type="text/javascript">
+
+        const map = L.map('map').setView([51.505, -0.09], 13);
+
+        const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+
+        const marker = L.marker([51.5, -0.09]).addTo(map)
+                .bindPopup('<b>Hello world!</b><br />I am a popup.').openPopup();
+
+        const circle = L.circle([51.508, -0.11], {
+                color: 'red',
+                fillColor: '#f03',
+                fillOpacity: 0.5,
+                radius: 500
+        }).addTo(map).bindPopup('I am a circle.');
+
+        const polygon = L.polygon([
+                [51.509, -0.08],
+                [51.503, -0.06],
+                [51.51, -0.047]
+        ]).addTo(map).bindPopup('I am a polygon.');
+
+        const popup = L.popup()
+                .setLatLng([51.513, -0.09])
+                .setContent('I am a standalone popup.')
+                .openOn(map);
+
+        function onMapClick(e) {
+                popup
+                        .setLatLng(e.latlng)
+                        .setContent(`You clicked the map at ${e.latlng.toString()}`)
+                        .openOn(map);
+        }
+
+// Wrapper Code For Our JTable
+        function showSiteCodeLocation(sc, name, lat, lng)
+        {
+            popup
+              .setLatLng( [ lat , lng ] )
+              .setContent('SiteCode: ' + sc + ' at (' + lat + ',' + lng + ')<br />' + name)
+              .openOn(map);
+        }
+
+        map.on('click', onMapClick);
+
+</script>
+
+</body>
+
+</html>
+

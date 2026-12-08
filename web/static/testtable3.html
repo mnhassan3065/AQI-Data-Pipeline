@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+
+<head>
+<title>Test Table 3</title>
+<link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
+<script src="js/jquery.js"></script> 
+<script src="js/jquery-ui.min.js"></script>
+<script src="js/jquery.jtable.min.js"></script>
+<script language="javascript">
+
+url = "/listsensors" ; 
+
+
+</script>
+
+</head>
+<body>
+<p>Test Table</p>
+<div id="testtable"></div>
+
+<script type="text/javascript">
+$(document).ready(function() {
+$("#testtable").jtable({
+    title: 'Lon AQN Sensor List',
+//    paging: true,
+//    pageSize: 2,
+    sorting: true,
+//    defaultSorting: 'SiteCode ASC',
+    actions: {
+        listAction: '/lonaqnlistsensorstb'
+//,
+//        createAction: '/listsensorstb',
+//        updateAction: '/listsensorstb',
+//        deleteAction: '/listsensorstb'
+    },
+    fields: {
+DataManager: { title: 'DataManager' },
+DataOwner: { title: 'DataOwner' },
+DateClosed: { title: 'DateClosed' },
+DateOpened: { title: 'DateOpened' },
+DisplayOffsetX: { title: 'DisplayOffsetX' },
+DisplayOffsetY: { title: 'DisplayOffsetY' },
+Latitude: { title: 'Latitude' },
+LatitudeWGS84: { title: 'LatitudeWGS84' },
+LocalAuthorityCode: { title: 'LocalAuthorityCode' },
+LocalAuthorityName: { title: 'LocalAuthorityName' },
+Longitude: { title: 'Longitude' },
+LongitudeWGS84: { title: 'LongitudeWGS84' },
+SiteCode: { title: 'SiteCode' },
+SiteLink: { title: 'SiteLink' },
+SiteName: { title: 'SiteName' },
+SiteType: { title: 'SiteType' }
+    }
+});
+$("#testtable").jtable('load');
+});
+
+</script>
+
+</body>
+
+</html>
+
