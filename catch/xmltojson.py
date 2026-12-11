@@ -59,8 +59,8 @@ PRIMARY_KEY = ("SiteCode", "Species", "MeasurementDateGMT")
 def fetch_xml(cfg, site_code: str, start_date: str, end_date: str) -> str:
     """Fetch the LAQN wide XML for one site and date range."""
     retries = Retry(
-        total=3,
-        backoff_factor=1,
+        total=5,
+        backoff_factor=2,
         status_forcelist=(429, 500, 502, 503, 504),
         allowed_methods=frozenset({"GET"}),
     )
@@ -70,7 +70,7 @@ def fetch_xml(cfg, site_code: str, start_date: str, end_date: str) -> str:
     )
     with requests.Session() as session:
         session.mount("https://", HTTPAdapter(max_retries=retries))
-        response = session.get(url, timeout=(30, 120))
+        response = session.get(url, timeout=(60, 180))
         response.raise_for_status()
         text = response.text
 
