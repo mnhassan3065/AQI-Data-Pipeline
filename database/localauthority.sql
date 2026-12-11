@@ -1,4 +1,3 @@
-USE airquality;
 
 -- One row per borough: each name stored once (removes the transitive dependency in lonaqn_staging)
 CREATE TABLE IF NOT EXISTS lonaqn_localauthority (
@@ -11,4 +10,5 @@ CREATE TABLE IF NOT EXISTS lonaqn_localauthority (
 INSERT IGNORE INTO lonaqn_localauthority (LocalAuthorityCode, LocalAuthorityName)
 SELECT DISTINCT LocalAuthorityCode, LocalAuthorityName
 FROM lonaqn_staging
-WHERE LocalAuthorityCode IS NOT NULL;
+WHERE LocalAuthorityCode IS NOT NULL
+  AND LocalAuthorityName IS NOT NULL;

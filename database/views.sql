@@ -1,4 +1,3 @@
-USE airquality;
 
 CREATE OR REPLACE VIEW vw_lonaqn_sitesensordatatb AS SELECT a.SiteCode, a.SiteName, a.SiteType, a.LocalAuthorityCode, a.LocalAuthorityName, a.DateOpened, a.DateClosed, a.Latitude, a.Longitude, a.LatitudeWGS84, a.LongitudeWGS84, a.DisplayOffsetX, a.DisplayOffsetY, a.DataOwner, a.DataManager, a.SiteLink, b.MeasurementDateGMT, b.Species, b.Unit, b.Data FROM lonaqn_staging a JOIN lonaqn_sensordata_staging b ON a.SiteCode = b.SiteCode;
 

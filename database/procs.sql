@@ -1,4 +1,3 @@
-USE airquality;
 
 DROP PROCEDURE IF EXISTS toggle_exclude_sitecode;
 

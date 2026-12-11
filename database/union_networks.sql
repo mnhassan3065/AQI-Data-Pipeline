@@ -1,4 +1,3 @@
-USE airquality;
 
 -- Maps Breathe pollutant names onto the LAQN names in lonaqn_species
 CREATE TABLE IF NOT EXISTS breathe_species_map (
@@ -8,9 +7,15 @@ CREATE TABLE IF NOT EXISTS breathe_species_map (
     CONSTRAINT fk_map_species FOREIGN KEY (Species) REFERENCES lonaqn_species (Species)
 );
 
-INSERT IGNORE INTO breathe_species_map (BreatheSpecies, Species) VALUES
-  ('NO2',  'Nitrogen Dioxide'),
-  ('PM25', 'PM2.5 Particulate');
+-- Only add a mapping when the LAQN species exists, otherwise the foreign key
+-- would fail on a database that has not loaded those pollutants yet.
+INSERT IGNORE INTO breathe_species_map (BreatheSpecies, Species)
+SELECT 'NO2', 'Nitrogen Dioxide'
+WHERE EXISTS (SELECT 1 FROM lonaqn_species WHERE Species = 'Nitrogen Dioxide');
+
+INSERT IGNORE INTO breathe_species_map (BreatheSpecies, Species)
+SELECT 'PM25', 'PM2.5 Particulate'
+WHERE EXISTS (SELECT 1 FROM lonaqn_species WHERE Species = 'PM2.5 Particulate');
 
 -- All readings from both networks, same pollutant names and units
 -- (Breathe NO2Index / PM25Index are index levels, not concentrations, so they have no mapping and drop out)

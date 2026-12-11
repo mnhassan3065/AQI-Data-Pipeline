@@ -1,4 +1,3 @@
-USE airquality;
 
 -- Per site, pollutant and day: how many of the 24 hours have real data
 -- Values below 0 are instrument noise: counted in hours_negative, treated as 0 in the mean

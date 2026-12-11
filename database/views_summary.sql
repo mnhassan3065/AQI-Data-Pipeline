@@ -1,4 +1,3 @@
-USE airquality;
 
 -- Daily min / max / mean per site and pollutant, valid days only (18+ hours)
 CREATE OR REPLACE VIEW vw_lonaqn_daily_minmax AS
@@ -30,9 +29,9 @@ SELECT SiteCode, Species, MeasurementDate, daily_mean,
          WHEN Species = 'PM2.5 Particulate' AND ROUND(daily_mean) <= 53  THEN 'Moderate'
          WHEN Species = 'PM2.5 Particulate' AND ROUND(daily_mean) <= 70  THEN 'High'
          WHEN Species = 'PM2.5 Particulate'                              THEN 'Very high'
-         WHEN ROUND(daily_mean) <= 50  THEN 'Low'
-         WHEN ROUND(daily_mean) <= 75  THEN 'Moderate'
-         WHEN ROUND(daily_mean) <= 100 THEN 'High'
+         WHEN Species = 'PM10 Particulate'  AND ROUND(daily_mean) <= 50  THEN 'Low'
+         WHEN Species = 'PM10 Particulate'  AND ROUND(daily_mean) <= 75  THEN 'Moderate'
+         WHEN Species = 'PM10 Particulate'  AND ROUND(daily_mean) <= 100 THEN 'High'
          ELSE 'Very high'
        END AS daqi_band
 FROM vw_lonaqn_daily_valid
