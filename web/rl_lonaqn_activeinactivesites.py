@@ -1,29 +1,50 @@
 #!/usr/bin/python3
+"""PDF report of active and inactive LAQN sites, with maps."""
 
-import sys
-import logging
-import configparser
-
-import sqlalchemy as db
-import pandas as pd
+from __future__ import annotations
 
 import io
-import folium
-from folium import DivIcon
-
-import math
-import PIL
-import selenium
-
-from reportlab.lib.pagesizes import A4
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Image, Spacer
-from reportlab.lib import colors
-from reportlab.lib.styles import getSampleStyleSheet 
-from reportlab.pdfgen import canvas
-from reportlab.lib.utils import ImageReader
-from reportlab.lib.units import inch
-
+import logging
+import sys
 from datetime import datetime
+from html import escape
+from pathlib import Path
+
+import folium
+import pandas as pd
+import PIL
+from folium import DivIcon
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Table, TableStyle
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from config import get_config
+
+logger = logging.getLogger(__name__)
+
+
+def _add_markers(map_obj, report_df):
+    for _, row in report_df.iterrows():
+        latitude = row.get("Latitude")
+        longitude = row.get("Longitude")
+        if pd.isna(latitude) or pd.isna(longitude):
+            continue
+        location = [latitude, longitude]
+        site_code = escape(str(row.get("SiteCode", "")))
+        folium.Marker(location=location, popup=site_code).add_to(map_obj)
+        folium.map.Marker(
+            location=location,
+            icon=DivIcon(
+                icon_size=(30, 30),
+                html=f'<div style="font-size: 8pt">{site_code}</div>',
+            ),
+        ).add_to(map_obj)
+
 
 class Report_lonaqn_activeinactivesite:
     def __init__(self, dbEngine, outFile):
@@ -31,105 +52,102 @@ class Report_lonaqn_activeinactivesite:
         self.outfile = outFile
 
     def runReport(self):
-        qry_active = "select * from vw_lonaqn_activesites"
-        report_df_active = pd.read_sql(qry_active, con=self.dbEngine)
-
-        qry_inactive = "select * from vw_lonaqn_inactivesites"
-        report_df_inactive = pd.read_sql(qry_inactive, con=self.dbEngine)
+        report_df_active = pd.read_sql(
+            "select * from vw_lonaqn_activesites", con=self.dbEngine
+        )
+        report_df_inactive = pd.read_sql(
+            "select * from vw_lonaqn_inactivesites", con=self.dbEngine
+        )
 
         london_coords = [51.5074, -0.1278]
-
         pdf = SimpleDocTemplate(self.outfile, pagesize=A4)
         styles = getSampleStyleSheet()
         story = [Paragraph("Lon AQN : Sites Report", styles["Title"])]
 
-        story.append( Paragraph("Active Sites", styles["Title"]) )
-        rows = [report_df_active.columns.tolist()] + report_df_active.astype(str).values.tolist()
+        story.append(Paragraph("Active Sites", styles["Title"]))
+        rows = [report_df_active.columns.tolist()] + (
+            report_df_active.astype(str).values.tolist()
+        )
         table = Table(rows, repeatRows=1)
-        table.setStyle(TableStyle([ ("BACKGROUND", (0,0), (-1,0), colors.lightgrey), ("GRID", (0,0), (-1,-1), 0.5, colors.grey), ]))
+        table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                ]
+            )
+        )
         story.append(table)
 
-        london_map_active = folium.Map(location=london_coords, zoom_start=12, height=480, tiles="Esri.WorldGrayCanvas")
-
+        london_map_active = folium.Map(
+            location=london_coords,
+            zoom_start=12,
+            height=480,
+            tiles="Esri.WorldGrayCanvas",
+        )
         folium.Marker(
             location=london_coords,
             popup="Central London",
             tooltip="Click for more info",
             icon=folium.Icon(color="blue", icon="info-sign"),
         ).add_to(london_map_active)
+        _add_markers(london_map_active, report_df_active)
 
-        for i in range(0, len(report_df_active)):
-            if not(math.isnan(report_df_active.iloc[i]['Latitude']) or math.isnan(report_df_active.iloc[i]['Longitude'])):
-                folium.Marker(
-                    location=[report_df_active.iloc[i]['Latitude'], report_df_active.iloc[i]['Longitude']],
-                    popup=report_df_active.iloc[i]['SiteCode'],
-                ).add_to(london_map_active)
-
-                folium.map.Marker(
-                    location=[report_df_active.iloc[i]['Latitude'], report_df_active.iloc[i]['Longitude']],
-                    icon=DivIcon(
-                        icon_size=(30,30),
-                        html=f'<div style="font-size: 8pt">%s</div>' % str(report_df_active.iloc[i]['SiteCode'])
-                    )
-                ).add_to(london_map_active)
- 
         img_data = london_map_active._to_png(5)
         buf = io.BytesIO()
         img = PIL.Image.open(io.BytesIO(img_data))
-        img.save(buf, 'png')
+        img.save(buf, "png")
         buf.seek(0)
         x, y = img.size
-        rlimg = Image(buf, x , y )
+        story.append(Image(buf, x, y))
 
-        story.append(rlimg)
-
-        story.append( Paragraph("Inactive Sites", styles["Title"]) )
-        rows = [report_df_inactive.columns.tolist()] + report_df_inactive.astype(str).values.tolist()
+        story.append(Paragraph("Inactive Sites", styles["Title"]))
+        rows = [report_df_inactive.columns.tolist()] + (
+            report_df_inactive.astype(str).values.tolist()
+        )
         table = Table(rows, repeatRows=1)
-        table.setStyle(TableStyle([ ("BACKGROUND", (0,0), (-1,0), colors.lightgrey), ("GRID", (0,0), (-1,-1), 0.5, colors.grey), ]))
+        table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                ]
+            )
+        )
         story.append(table)
 
-        london_map_inactive = folium.Map(location=london_coords, zoom_start=12, height=480, tiles="Esri.WorldGrayCanvas")
-
+        london_map_inactive = folium.Map(
+            location=london_coords,
+            zoom_start=12,
+            height=480,
+            tiles="Esri.WorldGrayCanvas",
+        )
         folium.Marker(
             location=london_coords,
             popup="Central London",
             tooltip="Click for more info",
             icon=folium.Icon(color="blue", icon="info-sign"),
         ).add_to(london_map_inactive)
-
-        for i in range(0, len(report_df_inactive)):
-            if not(math.isnan(report_df_inactive.iloc[i]['Latitude']) or math.isnan(report_df_inactive.iloc[i]['Longitude'])):
-                folium.Marker(
-                    location=[report_df_inactive.iloc[i]['Latitude'], report_df_inactive.iloc[i]['Longitude']],
-                    popup=report_df_inactive.iloc[i]['SiteCode'],
-                ).add_to(london_map_inactive)
-
-                folium.map.Marker(
-                    location=[report_df_inactive.iloc[i]['Latitude'], report_df_inactive.iloc[i]['Longitude']],
-                    icon=DivIcon(
-                        icon_size=(30,30),
-                        html=f'<div style="font-size: 8pt">%s</div>' % str(report_df_inactive.iloc[i]['SiteCode'])
-                    )
-                ).add_to(london_map_inactive)
+        _add_markers(london_map_inactive, report_df_inactive)
 
         img_data = london_map_inactive._to_png(5)
-
         buf = io.BytesIO()
         img = PIL.Image.open(io.BytesIO(img_data))
-        img.save(buf, 'png')
+        img.save(buf, "png")
         buf.seek(0)
         x, y = img.size
-        rlimg = Image(buf, x , y )
-
-        story.append(rlimg)
+        story.append(Image(buf, x, y))
 
         pdf.build(story)
 
-if __name__ == '__main__':
-    logging.basicConfig(filename='log/rl_lonaqn.log', level=logging.INFO)
-    Config = configparser.ConfigParser()
-    Config.read("project.ini")
-    engine = db.create_engine(Config.get('MYSQLDB', 'CONNSTR'))
-    outfilename = datetime.now().strftime("pdf/LonAQN_SitesReport_%Y%m%d_%H%M%S.pdf")
-    Report_lonaqn_activeinactivesite( engine, outfilename ).runReport()
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    cfg = get_config()
+    engine = cfg.create_engine()
+    output_dir = PROJECT_ROOT / "pdf"
+    output_dir.mkdir(exist_ok=True)
+    outfilename = output_dir / datetime.now().strftime(
+        "LonAQN_SitesReport_%Y%m%d_%H%M%S.pdf"
+    )
+    Report_lonaqn_activeinactivesite(engine, outfilename).runReport()

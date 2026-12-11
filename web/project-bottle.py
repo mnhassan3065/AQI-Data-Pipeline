@@ -1,22 +1,43 @@
 #!/usr/bin/python3
+"""Flask web front end for the AQI pipeline.
 
+Security model:
+* binds to localhost by default;
+* requires HTTP Basic auth when exposed beyond localhost (or when
+  WEB_USERNAME/WEB_PASSWORD are set);
+* validates every file path and every jTable sort expression;
+* requires a per-session CSRF token for state-changing requests.
+"""
+
+from __future__ import annotations
+
+import hmac
 import io
 import logging
-import configparser
-import json
-import re
-import os
-
-from bottle import route, run
-from flask import Flask, jsonify, request, send_file, redirect, render_template, send_from_directory
-from reportlab.pdfgen import canvas
+import secrets
+import sys
+from datetime import datetime
+from pathlib import Path
 
 import sqlalchemy as db
-from sqlalchemy import desc
+from flask import (
+    Flask,
+    abort,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    send_from_directory,
+    session,
+)
+from reportlab.pdfgen import canvas
 
-#from marshmallow_sqlalchemy import SQLAlchemySchema, auto_field
-
-from datetime import datetime
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+WEB_DIR = Path(__file__).resolve().parent
+for _path in (PROJECT_ROOT, WEB_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 # Charts
 from ml_lonaqn_testplot import Chart_lonaqn_testplot
@@ -25,260 +46,422 @@ from ml_lonaqn_testplot import Chart_lonaqn_testplot
 from rl_lonaqn_activeinactivesites import Report_lonaqn_activeinactivesite
 from rl_lonaqn_activesitesnodata import Report_lonaqn_activesitesnodata
 from rl_lonaqn_testplot import Report_lonaqn_testplot
+from security import (
+    list_files,
+    parse_sort,
+    safe_path,
+    validate_label,
+    validate_site_code,
+)
 
+from config import get_config
 
-app = Flask(__name__)
-
+LOG_DIR = PROJECT_ROOT / "log"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+logging.basicConfig(
+    filename=str(LOG_DIR / "project-bottle.log"),
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 logger = logging.getLogger(__name__)
-logging.basicConfig(filename='log/project-bottle.log', level=logging.INFO)
 
-Config = configparser.ConfigParser()
+CFG = get_config()
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
-logging.info('Reading config file...')
-Config.read("project.ini")
+if bool(CFG.web_username) != bool(CFG.web_password):
+    raise RuntimeError("WEB_USERNAME and WEB_PASSWORD must be set together")
+if not CFG.web_auth_enabled and CFG.flask_host not in LOCAL_HOSTS:
+    raise RuntimeError(
+        "Refusing to bind to a non-local address without WEB_USERNAME/WEB_PASSWORD"
+    )
+if CFG.flask_debug and CFG.flask_host not in LOCAL_HOSTS:
+    raise RuntimeError("FLASK_DEBUG must not be enabled on a non-local address")
 
-mysqldbconnstring = Config.get('MYSQLDB', 'CONNSTR')
+app = Flask(
+    __name__,
+    static_folder=str(WEB_DIR / "static"),
+    template_folder=str(WEB_DIR / "templates"),
+)
+app.secret_key = CFG.web_secret_key or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+)
 
-logging.info("Attempting to connect to db...")
+if not CFG.web_secret_key:
+    logger.warning(
+        "WEB_SECRET_KEY is not set; using a random per-process key. "
+        "Sessions will not survive a restart."
+    )
 
-engine = db.create_engine(mysqldbconnstring, echo=True)
-
-dbconn = engine.connect()
+logger.info("Connecting to DB: %s", CFG.safe_summary())
+engine = CFG.create_engine()
 dbmeta = db.MetaData()
 dbmeta.reflect(bind=engine, views=True)
 
-def runQryGetJSON(qry):
-    results = dbconn.execute(qry).mappings().all()
-    results_dict = [dict(r) for r in results]
-    results_json = jsonify(json_list = results_dict)
-    results_out = { "Result":"OK", "Records":  "" }
-    results_out["Records"] = results_dict
-    return jsonify(results_out)
 
-def runQryGetJSONPaged(qry, table):
-    start = int(request.args.get('jtStartIndex', 0))
-    size = int(request.args.get('jtPageSize', 100))
-    total = dbconn.execute(db.select(db.func.count()).select_from(table)).scalar()
-    results = dbconn.execute(qry.limit(size).offset(start)).mappings().all()
-    results_dict = [dict(r) for r in results]
-    return jsonify({ "Result":"OK", "Records": results_dict, "TotalRecordCount": total })
+# ---------------------------------------------------------------------------
+# Authentication / CSRF
+# ---------------------------------------------------------------------------
 
-@app.route('/')
+
+def _check_basic_auth() -> bool:
+    auth = request.authorization
+    if not auth or auth.type != "basic":
+        return False
+    username_ok = hmac.compare_digest(auth.username or "", CFG.web_username)
+    password_ok = hmac.compare_digest(auth.password or "", CFG.web_password)
+    return username_ok and password_ok
+
+
+def _unauthorized():
+    return (
+        "Authentication required",
+        401,
+        {"WWW-Authenticate": 'Basic realm="AQI Data Pipeline"'},
+    )
+
+
+def get_csrf_token() -> str:
+    token = session.get("csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["csrf_token"] = token
+    return token
+
+
+@app.before_request
+def protect_request():
+    if CFG.web_auth_enabled and not _check_basic_auth():
+        return _unauthorized()
+
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        expected = session.get("csrf_token")
+        supplied = request.headers.get("X-CSRF-Token") or request.form.get(
+            "csrf_token"
+        )
+        if (
+            not expected
+            or not supplied
+            or not hmac.compare_digest(expected, supplied)
+        ):
+            abort(403, description="Invalid CSRF token")
+
+
+@app.after_request
+def security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; "
+        "img-src 'self' data:; "
+        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'",
+    )
+    return response
+
+
+@app.route("/csrf-token")
+def csrf_token():
+    return jsonify(csrf_token=get_csrf_token())
+
+
+# ---------------------------------------------------------------------------
+# Database helpers
+# ---------------------------------------------------------------------------
+
+
+def _table(name: str) -> db.Table:
+    try:
+        return dbmeta.tables[name]
+    except KeyError:
+        logger.exception("Unknown table/view requested: %s", name)
+        abort(500, description="Database object missing")
+
+
+def _rows(query) -> list[dict]:
+    with engine.connect() as conn:
+        return [dict(row) for row in conn.execute(query).mappings().all()]
+
+
+def runQryGetJSON(query):
+    return jsonify({"Result": "OK", "Records": _rows(query)})
+
+
+def runQryGetJSONPaged(query, table):
+    try:
+        start = max(0, int(request.args.get("jtStartIndex", 0)))
+        size = int(request.args.get("jtPageSize", 100))
+    except (TypeError, ValueError):
+        abort(400, description="Invalid paging parameters")
+    size = max(1, min(size, 1000))
+
+    with engine.connect() as conn:
+        total = conn.execute(db.select(db.func.count()).select_from(table)).scalar_one()
+        records = [
+            dict(row)
+            for row in conn.execute(query.limit(size).offset(start)).mappings().all()
+        ]
+    return jsonify(
+        {"Result": "OK", "Records": records, "TotalRecordCount": total}
+    )
+
+
+def apply_sort(query, table: db.Table):
+    sorting = request.args.get("jtSorting")
+    if not sorting:
+        return query
+    try:
+        column_name, direction = parse_sort(sorting, table.columns.keys())
+    except ValueError:
+        abort(400, description="Invalid sort expression")
+    column = table.c[column_name]
+    return query.order_by(
+        column.asc() if direction == "ASC" else column.desc()
+    )
+
+
+# ---------------------------------------------------------------------------
+# File listing / serving
+# ---------------------------------------------------------------------------
+
+
+def _list_files(directory: str, suffix: str):
+    filenames = list_files(PROJECT_ROOT / directory, suffix)
+    return filenames
+
+
+def _send_file(directory: str, filename: str, suffix: str):
+    base = PROJECT_ROOT / directory
+    try:
+        target = safe_path(base, filename)
+    except ValueError:
+        abort(404)
+    if target.suffix.lower() != suffix:
+        abort(404)
+    return send_from_directory(str(base), target.name, as_attachment=False)
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+
+@app.route("/")
 def redirectIndex():
     return redirect("static/index.html", code=302)
 
-@app.route('/pdf')
+
+@app.route("/pdf")
 def listfilepdf():
-    filenames=os.listdir('pdf')
-    return render_template('contents.html', files=filenames, mytitle='Report PDFs', filetype='pdf')
+    return render_template(
+        "contents.html",
+        files=_list_files("pdf", ".pdf"),
+        mytitle="Report PDFs",
+        filetype="pdf",
+    )
 
-@app.route('/pdf/<path:filename>')
+
+@app.route("/pdf/<path:filename>")
 def readfilepdf(filename):
-    return readfile(filename)
+    return _send_file("pdf", filename, ".pdf")
 
-@app.route('/png')
+
+@app.route("/png")
 def listfilepng():
-    filenames=os.listdir('png')
-    return render_template('contents.html', files=filenames, mytitle='Chart PNGs', filetype='png')
+    return render_template(
+        "contents.html",
+        files=_list_files("png", ".png"),
+        mytitle="Chart PNGs",
+        filetype="png",
+    )
 
-@app.route('/png/<path:filename>')
+
+@app.route("/png/<path:filename>")
 def readfilepng(filename):
-    return readfile(filename)
+    return _send_file("png", filename, ".png")
 
-@app.route('/log')
+
+@app.route("/log")
 def listfilelog():
-    filenames=os.listdir('log')
-    return render_template('contents.html', files=filenames, mytitle='Log Files', filetype='log')
+    return render_template(
+        "contents.html",
+        files=_list_files("log", ".log"),
+        mytitle="Log Files",
+        filetype="log",
+    )
 
-@app.route('/log/<path:filename>')
+
+@app.route("/log/<path:filename>")
 def readfilelog(filename):
-    return readfile(filename)
-
-def readfile(filename):
-    filenoext, fileext = os.path.splitext(filename)
-
-    fileext = fileext[1:]
-
-    print(' FileExt = ' + fileext )
-    print(' Path: ' + os.path.abspath('./' + fileext) )
-
-    return send_from_directory(os.path.abspath('./' + fileext), filename, as_attachment=False)
+    return _send_file("log", filename, ".log")
 
 
-@app.route('/download-pdf')
+@app.route("/download-pdf")
 def download_pdf():
     buf = io.BytesIO()
 
-    p = canvas.Canvas(buf)
-    p.drawString(100, 100, "Hello world from flask!")
-    p.showPage()
-    p.save()
+    pdf = canvas.Canvas(buf)
+    pdf.drawString(100, 100, "Hello world from flask!")
+    pdf.showPage()
+    pdf.save()
 
     buf.seek(0)
-
     return send_file(
         buf,
-        mimetype='application/pdf',
+        mimetype="application/pdf",
         as_attachment=False,
-        download_name='flask_test.pdf'
+        download_name="flask_test.pdf",
     )
 
-@app.route('/getReport_lonaqn_activeinactivesite')
+
+def _site_and_species() -> tuple[str, str]:
+    site = request.args.get("site", "BX2")
+    species = request.args.get("species", "Nitric Oxide")
+    try:
+        validate_site_code(site)
+        validate_label(species, field="species")
+    except ValueError:
+        abort(400, description="Invalid site or species")
+    return site, species
+
+
+@app.route("/getReport_lonaqn_activeinactivesite")
 def getReport_lonaqn_activeinactivesite():
     buf = io.BytesIO()
-
-    myReport = Report_lonaqn_activeinactivesite( engine, buf )
+    myReport = Report_lonaqn_activeinactivesite(engine, buf)
     myReport.runReport()
-
     buf.seek(0)
-
     outfilename = datetime.now().strftime("LonAQN_SitesReport_%Y%m%d_%H%M%S.pdf")
-
     return send_file(
         buf,
-        mimetype='application/pdf',
+        mimetype="application/pdf",
         as_attachment=False,
-        download_name=outfilename
+        download_name=outfilename,
     )
 
-@app.route('/getReport_lonaqn_activesitesnodata')
+
+@app.route("/getReport_lonaqn_activesitesnodata")
 def getReport_lonaqn_activesitesnodata():
     buf = io.BytesIO()
-
-    myReport = Report_lonaqn_activesitesnodata( engine, buf )
+    myReport = Report_lonaqn_activesitesnodata(engine, buf)
     myReport.runReport()
-    
     buf.seek(0)
-
-    outfilename = datetime.now().strftime("LonAQN_ActiveSitesNoDataReport_%Y%m%d_%H%M%S.pdf")
-    
+    outfilename = datetime.now().strftime(
+        "LonAQN_ActiveSitesNoDataReport_%Y%m%d_%H%M%S.pdf"
+    )
     return send_file(
         buf,
-        mimetype='application/pdf',
+        mimetype="application/pdf",
         as_attachment=False,
-        download_name=outfilename
+        download_name=outfilename,
     )
 
-@app.route('/getReport_lonaqn_testplot')
+
+@app.route("/getReport_lonaqn_testplot")
 def getReport_lonaqn_testplot():
+    site, species = _site_and_species()
     buf = io.BytesIO()
-
-    myReport = Report_lonaqn_testplot( engine, buf, request.args.get('site', 'BX2'), request.args.get('species', 'Nitric Oxide') )
+    myReport = Report_lonaqn_testplot(engine, buf, site, species)
     myReport.runReport()
-
     buf.seek(0)
-
     outfilename = datetime.now().strftime("LonAQN_TestPlot_%Y%m%d_%H%M%S.pdf")
-
     return send_file(
         buf,
-        mimetype='application/pdf',
+        mimetype="application/pdf",
         as_attachment=False,
-        download_name=outfilename
+        download_name=outfilename,
     )
 
-@app.route('/getChart_lonaqn_testplot')
+
+@app.route("/getChart_lonaqn_testplot")
 def getChart_lonaqn_testplot():
+    site, species = _site_and_species()
     buf = io.BytesIO()
-   
-    myChart = Chart_lonaqn_testplot( engine, buf, request.args.get('site', 'BX2'), request.args.get('species', 'Nitric Oxide') )
+    myChart = Chart_lonaqn_testplot(engine, buf, site, species)
     myChart.genChart()
-
     buf.seek(0)
-
     outfilename = datetime.now().strftime("LonAQN_TestPlot_%Y%m%d_%H%M%S.png")
-
     return send_file(
         buf,
-        mimetype='image/png',
+        mimetype="image/png",
         as_attachment=False,
-        download_name=outfilename
+        download_name=outfilename,
     )
 
 
-@app.route('/hello')
+@app.route("/hello")
 def hello():
     return "Hello World!"
 
-@app.route('/listsensors')
+
+@app.route("/listsensors")
 def listsensors():
-    breathe_staging = dbmeta.tables['breathe_staging']
-    qry = breathe_staging.select()
-    results = dbconn.execute(qry).mappings().all()
-    results_dict = [dict(r) for r in results]
-    return jsonify(json_list = results_dict)
+    breathe_staging = _table("breathe_staging")
+    return runQryGetJSON(breathe_staging.select())
 
-@app.route('/getlonaqnexclusion', methods = ['GET', 'POST'])
+
+@app.route("/getlonaqnexclusion", methods=["GET"])
 def getlonaqnexclusion():
-    lonaqn_excludetb = dbmeta.tables['vw_lonaqn_getexcludelisttb']
-    qry = lonaqn_excludetb.select()
+    table = _table("vw_lonaqn_getexcludelisttb")
+    query = apply_sort(table.select(), table)
+    return runQryGetJSON(query)
 
-    if request.args.get('jtSorting') is not None:
-        if request.args.get('jtSorting').endswith('ASC'):
-            qry = lonaqn_excludetb.select().order_by( (request.args.get('jtSorting')[:-3]).strip() )
-        else:
-            qry = lonaqn_excludetb.select().order_by( desc((request.args.get('jtSorting')[:-4]).strip() ) )           
 
-    return runQryGetJSON(qry)
-
-@app.route('/updatelonaqnexclusion', methods = ['GET', 'POST'])
+@app.route("/updatelonaqnexclusion", methods=["POST"])
 def updatelonaqnexclusion():
-    mySiteCode = request.form.get("SiteCode")
-    print('update: ' + mySiteCode)
-    dbconn.execute(db.text("CALL toggle_exclude_sitecode( :param )"), { "param" : mySiteCode } )
-    dbconn.commit()
+    site_code = request.form.get("SiteCode", "")
+    try:
+        validate_site_code(site_code)
+    except ValueError:
+        abort(400, description="Invalid SiteCode")
+
+    with engine.begin() as conn:
+        conn.execute(
+            db.text("CALL toggle_exclude_sitecode( :param )"),
+            {"param": site_code},
+        )
+    logger.info("Toggled exclusion for site %s", site_code)
     return "OK"
 
-@app.route('/breathelistsensorstb', methods = ['GET', 'POST'])
+
+@app.route("/breathelistsensorstb", methods=["GET"])
 def breathelistsensorstb():
-    breathe_staging = dbmeta.tables['breathe_staging']
-    qry = breathe_staging.select()
-    if request.args.get('jtSorting') is not None:
-        if request.args.get('jtSorting').endswith('ASC'):
-            qry = breathe_staging.select().order_by( (request.args.get('jtSorting')[:-3]).strip() )
-        else:
-            qry = breathe_staging.select().order_by( desc((request.args.get('jtSorting')[:-4]).strip() ) )
+    table = _table("breathe_staging")
+    query = apply_sort(table.select(), table)
+    return runQryGetJSON(query)
 
-    return runQryGetJSON(qry)
 
-@app.route('/breathesensordatatb', methods = ['GET', 'POST'])
+@app.route("/breathesensordatatb", methods=["GET"])
 def breathesensordatatb():
-    breathe_staging = dbmeta.tables['breathe_sensordata_staging']
-    qry = breathe_staging.select()
-    if request.args.get('jtSorting') is not None:
-        if request.args.get('jtSorting').endswith('ASC'):
-            qry = breathe_staging.select().order_by( (request.args.get('jtSorting')[:-3]).strip() )
-        else:
-            qry = breathe_staging.select().order_by( desc((request.args.get('jtSorting')[:-4]).strip() ) )
+    table = _table("breathe_sensordata_staging")
+    query = apply_sort(table.select(), table)
+    return runQryGetJSON(query)
 
-    return runQryGetJSON(qry)
 
-@app.route('/lonaqnlistsensorstb', methods = ['GET', 'POST'])
+@app.route("/lonaqnlistsensorstb", methods=["GET"])
 def lonaqnlistsensorstb():
-    lonaqn_staging = dbmeta.tables['lonaqn_staging']
-    qry = lonaqn_staging.select()
-    if request.args.get('jtSorting') is not None:
-        if request.args.get('jtSorting').endswith('ASC'):
-            qry = lonaqn_staging.select().order_by( (request.args.get('jtSorting')[:-3]).strip() )
-        else:
-            qry = lonaqn_staging.select().order_by( desc((request.args.get('jtSorting')[:-4]).strip() ) )
+    table = _table("lonaqn_staging")
+    query = apply_sort(table.select(), table)
+    return runQryGetJSON(query)
 
-    return runQryGetJSON(qry)
 
-@app.route('/lonaqnsensordatatb', methods = ['GET', 'POST'])
+@app.route("/lonaqnsensordatatb", methods=["GET"])
 def lonaqnsensordatatb():
-    lonaqn_sensordata = dbmeta.tables['vw_lonaqn_sitesensordatatb']
-    qry = lonaqn_sensordata.select()
-    if request.args.get('jtSorting') is not None:
-        if request.args.get('jtSorting').endswith('ASC'):
-            qry = lonaqn_sensordata.select().order_by( (request.args.get('jtSorting')[:-3]).strip() )
-        else:
-            qry = lonaqn_sensordata.select().order_by( desc((request.args.get('jtSorting')[:-4]).strip() ) )
-
-    return runQryGetJSONPaged(qry,lonaqn_sensordata)
+    table = _table("vw_lonaqn_sitesensordatatb")
+    query = apply_sort(table.select(), table)
+    return runQryGetJSONPaged(query, table)
 
 
-if __name__ == '__main__':
-    logger.info('Started')
-    app.run(host='localhost', port=8080, debug=False, threaded=True)
-
+if __name__ == "__main__":
+    logger.info("Started")
+    app.run(
+        host=CFG.flask_host,
+        port=CFG.flask_port,
+        debug=CFG.flask_debug,
+        threaded=True,
+    )
