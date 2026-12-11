@@ -4,16 +4,30 @@
 <head>
 <title>Lon AQN Exclusions</title>
 <link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
-<script src="js/jquery.js"></script> 
+<script src="js/jquery-3.7.1.min.js"></script>
 <script src="js/jquery-ui.min.js"></script>
 <script src="js/jquery.jtable.min.js"></script>
 
 <script language="javascript">
 
+var csrfToken = null;
+
+function loadCsrfToken() {
+    return $.getJSON('/csrf-token').done(function(data) {
+        csrfToken = data.csrf_token;
+    });
+}
+
 function updateExclusion(sitecode) {
-    $.post('/updatelonaqnexclusion', { "SiteCode": sitecode }, function(data, status) {
-        
-//        alert(status);
+    if (!csrfToken) {
+        alert('Security token not loaded yet. Please try again.');
+        return;
+    }
+    $.ajax({
+        url: '/updatelonaqnexclusion',
+        method: 'POST',
+        data: { "SiteCode": sitecode },
+        headers: { "X-CSRF-Token": csrfToken }
     });
 }
 
@@ -27,24 +41,29 @@ function updateExclusion(sitecode) {
 <script type="text/javascript">
 
 $(document).ready(function() {
+    loadCsrfToken();
+
     $("#edittable").jtable({
         title: 'Lon AQN Site Exclusion List',
-//    paging: true,
-//    pageSize: 2,
-//        sorting: true,
-//    defaultSorting: 'SiteCode ASC',
         actions: {
-            listAction: '/getlonaqnexclusion',
-//            createAction: '/lonaqnexclusion',
-//            updateAction: '/updatelonaqnexclusion',
-//            deleteAction: '/lonaqnexclusion'
+            listAction: '/getlonaqnexclusion'
         },
         fields: {
             SiteCode: { title: 'SiteCode' },
-            ExcludedSiteCode: { title: 'Excluded' , display: function(data, type, row, meta) { return $('<input type="CheckBox" onchange="updateExclusion(\'' + data.record.SiteCode + '\');"' + ( !data.record.ExcludedSiteCode ? '' : ' checked ' ) + '>');  } }
+            ExcludedSiteCode: {
+                title: 'Excluded',
+                display: function(data) {
+                    var checkbox = $('<input>', { type: 'checkbox' });
+                    checkbox.prop('checked', Boolean(data.record.ExcludedSiteCode));
+                    checkbox.on('change', function() {
+                        updateExclusion(String(data.record.SiteCode));
+                    });
+                    return checkbox;
+                }
+            }
         }
-     });
-     $("#edittable").jtable('load');
+    });
+    $("#edittable").jtable('load');
 });
 
 </script>
@@ -52,4 +71,3 @@ $(document).ready(function() {
 </body>
 
 </html>
-

@@ -5,7 +5,7 @@
 <title>Test Table</title>
 <link rel="stylesheet" type="text/css" href="css/test.css">
 <link rel="stylesheet" type="text/css" href="css/datatable.css">
-<script src="js/jquery-4.0.0.min.js"></script>
+<script src="js/jquery-3.7.1.min.js"></script>
 
 <script language="javascript">
 
@@ -35,7 +35,7 @@ $.getJSON(url, function(data) {
                 cell.appendChild(document.createTextNode(y)); 
                 if (gen_header) {
                     var cellh = document.createElement("th");
-                    cellh.innerHTML = x.toString();
+                    cellh.textContent = x.toString();
                     tb_rowh.appendChild(cellh);
                 }
             });
