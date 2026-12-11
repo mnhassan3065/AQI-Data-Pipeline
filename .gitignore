@@ -10,10 +10,14 @@ __pycache__/
 venv/
 .venv/
 .pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # Runtime data / logs / scratch
 data/
 scratch/
+tmp/
 *.db
 *.log
 listsensors.raw.json*
@@ -22,8 +26,31 @@ listsensors.raw.json*
 .DS_Store
 .idea/
 .vscode/
+.~lock.*
+
+# Generated / runtime output
 catch/getLonAQNAllSiteCodesDaily.sh
 backup/
+dbbackup/
+log/
 pdf/
 png/
-.~lock.*
+
+# Local convenience launchers and symlinks (not part of the repository)
+/catch/database
+/catch/dbbackup
+/catch/launchWrap.sh
+/catch/log
+/catch/mgmt.sh
+/catch/venv
+/catch/wrapper.common
+/web/launchWrap.sh
+/web/log
+/web/pdf
+/web/png
+/web/venv
+/web/wrapper.common
+/doCatch.sh
+/doCatch_*
+/launchWrap.sh
+/startBottle.sh
