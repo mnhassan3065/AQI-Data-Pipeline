@@ -1,0 +1,80 @@
+#!/usr/bin/bash
+# Shared launcher helpers for the thin .sh wrappers.
+# The caller must set PROJECT_ROOT before sourcing this file.
+
+set -euo pipefail
+
+setPythonScript() {
+  local script_path
+  script_path="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+  PYTHONSCRIPT="${script_path%.sh}.py"
+}
+
+activateVenv() {
+  if [ ! -f "${PROJECT_ROOT}/venv/bin/activate" ]; then
+    echo "ERROR: virtual environment not found at ${PROJECT_ROOT}/venv" >&2
+    echo "Run ./setup.sh first." >&2
+    exit 1
+  fi
+  # shellcheck disable=SC1091
+  . "${PROJECT_ROOT}/venv/bin/activate"
+}
+
+setupVenv() {
+  activateVenv
+}
+
+initVenv() {
+  echo "INFO: Initializing Python virtual environment..."
+  if [ ! -d "${PROJECT_ROOT}/venv" ]; then
+    python3 -m venv "${PROJECT_ROOT}/venv"
+  fi
+  # shellcheck disable=SC1091
+  . "${PROJECT_ROOT}/venv/bin/activate"
+  python3 -m pip install --upgrade pip
+  python3 -m pip install -r "${PROJECT_ROOT}/requirements.txt"
+  exit 0
+}
+
+usage() {
+  echo "Usage: $0 [-h] [-i] [--] [script args...]"
+  echo "h: Show this message"
+  echo "i: Initialize/update the Python virtual environment"
+  echo "Description:"
+  echo "Wrapper for launching ${PYTHONSCRIPT:-the Python script} in the project virtual environment"
+  echo "Arguments after the wrapper flags are passed to the Python script."
+  exit 0
+}
+
+checkOpts() {
+  # Only consume the wrapper's own -h/-i flags. Everything else belongs to
+  # the Python script (for example --dry-run), so stop parsing at the first
+  # unrecognised argument and forward the remainder.
+  REMAINING_ARGS=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -h)
+        usage
+        ;;
+      -i)
+        initVenv
+        ;;
+      --)
+        shift
+        break
+        ;;
+      *)
+        break
+        ;;
+    esac
+    shift
+  done
+  REMAINING_ARGS=("$@")
+}
+
+launchPythonScript() {
+  activateVenv
+  cd "${PROJECT_ROOT}"
+  echo "INFO: Launching ${PYTHONSCRIPT}..."
+  python3 "${PYTHONSCRIPT}" "${REMAINING_ARGS[@]}"
+}

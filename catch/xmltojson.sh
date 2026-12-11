@@ -1,91 +1,67 @@
 #!/usr/bin/bash
 
-setupVenv() {
-  set -uxo pipefail
-  python3 -m venv venv
-  source venv/bin/activate
-}
+set -euo pipefail
 
-initVenv() {
-  echo "INFO: Initializing Python Virtual Environment..."
-  setupVenv
-
-  python3 -m pip install --upgrade mysql-connector-python
-  python3 -m pip install --upgrade requests
-  python3 -m pip install --upgrade sqlalchemy
-  python3 -m pip install --upgrade xmltodict
-  python3 -m pip install --upgrade saxonche
-  exit 0
-}
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../wrapper.common
+. "${PROJECT_ROOT}/wrapper.common"
 
 usage() {
-    echo "Usage: $0 [-h|-i] -s SITECODE [-d | -a DD-MM-YYYY -b DD-MM-YYYY]"
+  echo "Usage: $0 [-h|-i] [-n] -s SITECODE [-d | -a DD-MM-YYYY -b DD-MM-YYYY]"
   echo "h: Show this message"
-  echo "i: Initialize python virtualEnvironment"
+  echo "i: Initialize/update the Python virtual environment"
+  echo "n: Dry run (fetch and validate without writing to the database)"
   echo "s: Site Code"
-  echo "a: Start Date ( DD-MM-YYYY )"
-  echo "b: End Date ( DD-MM-YYYY )"
+  echo "a: Start Date (DD-MM-YYYY)"
+  echo "b: End Date (DD-MM-YYYY)"
   echo "d: Fetch yesterday's data"
-
   exit 0
 }
 
 SELDAILY=0
+DRYRUN=0
 SITECODE=""
 STARTDATE=""
 ENDDATE=""
 
-while getopts hids:a:b: flag
-do
+while getopts "hidns:a:b:" flag; do
   case "${flag}" in
-     i)
-       initVenv
-       ;;
-     h)
-       usage
-       ;;
-     d) 
-       SELDAILY=1
-       ;;
-     a)
-       STARTDATE=${OPTARG}
-       ;;
-     b)
-       ENDDATE=${OPTARG}
-       ;;
-     s)
-       SITECODE=${OPTARG}
-       ;;
-     *)
-       usage
-       ;;
+    i) initVenv ;;
+    h) usage ;;
+    n) DRYRUN=1 ;;
+    d) SELDAILY=1 ;;
+    a) STARTDATE="${OPTARG}" ;;
+    b) ENDDATE="${OPTARG}" ;;
+    s) SITECODE="${OPTARG}" ;;
+    *) usage ;;
   esac
 done
 
-setupVenv
-
-# Launch the App
-
-if [ "${SITECODE}" == "" ] ; then
-    echo "ERROR: Sitecode not specified."
-    usage
-    exit 1
+if [ -z "${SITECODE}" ]; then
+  echo "ERROR: Sitecode not specified." >&2
+  usage
 fi
 
-if [ "${SELDAILY}" == "1" ] ; then
-    python3 catch/xmltojson.py "${SITECODE}"
+activateVenv
+cd "${PROJECT_ROOT}"
+
+PYTHON_ARGS=()
+if [ "${SELDAILY}" -eq 1 ]; then
+  PYTHON_ARGS=("${SITECODE}")
 else
-    if [ "${STARTDATE}" == "" ] ; then
-        echo "ERROR: Start date not specified."
-        usage
-        exit 1
-    fi
-
-    if [ "${ENDDATE}" == "" ] ; then
-        echo "ERROR: End date not specified."
-        usage
-        exit 1
-    fi
-
-    python3 catch/xmltojson.py "${SITECODE}" "${STARTDATE}" "${ENDDATE}"
+  if [ -z "${STARTDATE}" ]; then
+    echo "ERROR: Start date not specified." >&2
+    usage
+  fi
+  if [ -z "${ENDDATE}" ]; then
+    echo "ERROR: End date not specified." >&2
+    usage
+  fi
+  PYTHON_ARGS=("${SITECODE}" "${STARTDATE}" "${ENDDATE}")
 fi
+
+if [ "${DRYRUN}" -eq 1 ]; then
+  PYTHON_ARGS+=(--dry-run)
+fi
+
+python3 catch/xmltojson.py "${PYTHON_ARGS[@]}"
