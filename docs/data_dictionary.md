@@ -15,7 +15,7 @@ Rules and assumptions:
 5 : For a given site, pollutant and hour there is at most one reading.
 6 : A reading may be missing (not yet published, or instrument off). Missing is stored as NULL, never as 0.
 7 : A LAQN site may be excluded from the daily download, at most once.
-8 : A Breathe site code may appear more than once in the site list (e.g. a new installation at the same site), so it is not unique in breathe_staging.
+8 : A Breathe site code may appear more than once in the site list (e.g. a new installation at the same site), so it is not unique in breathe_staging. A Breathe installation is identified by InstallationCode.
 9 : For a given Breathe site, pollutant and time there is at most one reading.
 10 : Each Breathe site has one sensor contract (checked in the data).
 11 : Assumption : all times are GMT/UTC as supplied by the APIs.
@@ -37,7 +37,7 @@ lonaqn_localauthority (LocalAuthorityCode) : Boroughs, each name stored once. 2 
  
 lonaqn_excluded_sitecodes (SiteCode) : Sites left out of the daily download. 1 column, 3 rows.
  
-breathe_staging (no primary key) : Breathe sensor sites. 19 columns, 329 rows. SiteCode is not unique (rule 8).
+breathe_staging (InstallationCode) : Breathe sensor sites. 19 columns, 329 rows. SiteCode is not unique (rule 8), but InstallationCode is.
  
 breathe_sensordata_staging (SiteCode, Species, DateTime) : Breathe readings. 9 columns, 1,100 rows.
  
@@ -61,12 +61,12 @@ Keys:
  
 Candidate keys are the same as the primary keys above. There are no alternate keys. 
 Composite keys : lonaqn_sensordata_staging, breathe_sensordata_staging. 
-breathe_staging : no candidate key identified yet.
+breathe_staging : InstallationCode is the candidate key; SiteCode is not unique (rule 8).
  
  
 Integrity constraints:
  
-Entity integrity : No primary key column accepts NULL. Holds for every table with a primary key. breathe_staging has none yet.
+Entity integrity : No primary key column accepts NULL. Holds for every table.
  
 fk_reading_site : lonaqn_sensordata_staging.SiteCode -> lonaqn_staging.SiteCode. Enforced. ON DELETE RESTRICT, ON UPDATE CASCADE. Sites are always loaded before readings. Tested : a reading for an unknown site fails with error 1452.
  
@@ -78,7 +78,7 @@ Species : lonaqn_sensordata_staging.Species -> lonaqn_species.Species. Not enfor
  
 LocalAuthorityCode : lonaqn_staging -> lonaqn_localauthority. Not enforced : same reason as Species. Re-run localauthority.sql after lonaqn.py.
  
-SiteCode : breathe_sensordata_staging -> breathe_staging. Not possible yet : breathe_staging.SiteCode is not a candidate key.
+SiteCode : breathe_sensordata_staging -> breathe_staging. Not possible : breathe_staging.SiteCode is not a candidate key (rule 8).
  
 Domain constraints : Data types and NOT NULL as listed below. No CHECK constraints. CHECK (Data >= 0) was rejected : 312 values are slightly negative (rule 13), and one such value would reject a whole site's download (one transaction per site).
  
@@ -127,11 +127,11 @@ Species : varchar(255) : NO : FK : The same pollutant's LAQN name
 lonaqn_excluded_sitecodes : Changed by procedure toggle_exclude_sitecode (web page longaqnExclusions.html).
 SiteCode : varchar(255) : NO : PK, FK : Site left out of the daily download
  
-breathe_staging : Source Breathe London API ListSensors. Loaded by catch/breathe.py. No primary key (rule 8).
+breathe_staging : Source Breathe London API ListSensors. Loaded by catch/breathe.py as an atomic snapshot replace.
 SiteCode : varchar(255) : YES : : e.g. BL0034 (not unique)
 SiteName : varchar(255) : YES : : Site name
 DeviceCode : varchar(255) : YES : : Sensor device code
-InstallationCode : varchar(255) : YES : : Installation code
+InstallationCode : varchar(255) : NO : PK : Unique installation code
 Facility : varchar(255) : YES : : Facility hosting the sensor, e.g. a school
 Latitude : float : YES : : Decimal degrees
 Longitude : float : YES : : Decimal degrees
@@ -174,7 +174,7 @@ lonaqn_excluded_sitecodes : key only. BCNF.
  
 breathe_species_map : BreatheSpecies -> Species. BCNF.
  
-breathe_staging : not determined (no candidate key). 1NF.
+breathe_staging : InstallationCode -> all others; SiteCode is not unique (rule 8). BCNF on InstallationCode.
  
 breathe_sensordata_staging : (SiteCode, Species, DateTime) -> all others; Species -> Units (checked); SiteCode -> SensorContract (checked). 1NF. Partial dependencies, so not 2NF. Kept as supplied by the API.
  
