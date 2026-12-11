@@ -72,7 +72,7 @@ def fetch_sites(cfg) -> list:
     )
     with requests.Session() as session:
         session.mount("https://", HTTPAdapter(max_retries=retries))
-        response = session.get(url, timeout=(5, 30))
+        response = session.get(url, timeout=(30, 60))
         response.raise_for_status()
         data = response.json()
 

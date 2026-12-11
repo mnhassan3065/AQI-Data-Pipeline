@@ -70,7 +70,7 @@ def fetch_xml(cfg, site_code: str, start_date: str, end_date: str) -> str:
     )
     with requests.Session() as session:
         session.mount("https://", HTTPAdapter(max_retries=retries))
-        response = session.get(url, timeout=(5, 60))
+        response = session.get(url, timeout=(30, 120))
         response.raise_for_status()
         text = response.text
 
