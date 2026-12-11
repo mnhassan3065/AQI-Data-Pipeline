@@ -1,129 +1,191 @@
 #!/usr/bin/python3
+"""Fetch the LAQN monitoring-site list and upsert it into MySQL."""
 
+from __future__ import annotations
+
+import argparse
 import logging
-import configparser
-import json
+import sys
+from pathlib import Path
+from urllib.parse import quote
+
 import requests
-
 import sqlalchemy as db
+from requests.adapters import HTTPAdapter
 from sqlalchemy.dialects.mysql import insert as mysql_insert
-from datetime import datetime
+from urllib3.util.retry import Retry
 
-def fixkey(key):
-   return key.replace("@", "")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-def normalize(data):
-    if isinstance(data, dict):
-        data = { fixkey(key): normalize(value) for key, value in data.items() }
-    elif isinstance(data, list):
-        data = [ normalize(item) for item in data ]
+try:  # running as a script (catch/ is on sys.path)
+    from common import (
+        normalize_keys,
+        parse_lonaqn_timestamp,
+        setup_logging,
+    )
+except ImportError:  # running as a module
+    from catch.common import (
+        normalize_keys,
+        parse_lonaqn_timestamp,
+        setup_logging,
+    )
 
-    return data
- 
+from config import get_config
+
 logger = logging.getLogger(__name__)
 
-logging.basicConfig(filename='log/breathe.log', level=logging.INFO)
-logger.info('Started')
+COLUMNS = [
+    ("LocalAuthorityCode", db.Integer),
+    ("LocalAuthorityName", db.String(255)),
+    ("SiteCode", db.String(255)),
+    ("SiteName", db.String(255)),
+    ("SiteType", db.String(255)),
+    ("DateClosed", db.DateTime),
+    ("DateOpened", db.DateTime),
+    ("Latitude", db.Float),
+    ("Longitude", db.Float),
+    ("LatitudeWGS84", db.Float),
+    ("LongitudeWGS84", db.Float),
+    ("DisplayOffsetX", db.Float),
+    ("DisplayOffsetY", db.Float),
+    ("DataOwner", db.String(255)),
+    ("DataManager", db.String(255)),
+    ("SiteLink", db.String(255)),
+]
 
-Config = configparser.ConfigParser()
+PRIMARY_KEY = ("SiteCode",)
 
-logging.info('Reading config file...')
-Config.read("project.ini")
 
-urlroot = Config.get('LonAQN', 'URLROOT')
-defgroupname = Config.get('LonAQN', 'DEFGROUPNAME')
-defformat = Config.get('LonAQN', 'DEFFORMAT')
-
-mysqldbconnstring = Config.get('MYSQLDB', 'CONNSTR')
-
-logging.info("Attempting to connect to db...")
-
-engine = db.create_engine(mysqldbconnstring, echo=True)
-
-dbconn = engine.connect()
-dbmeta = db.MetaData()
-
-logging.info('Setting up request session.')
-session = requests.Session()
-
-rq_listsensors = 'Information/MonitoringSites/GroupName=' + defgroupname + '/' + defformat
-
-logging.info('Fetching data : ListSensors')
-response = session.get(urlroot + rq_listsensors)
-
-response.raise_for_status()
-
-#print ( response.content )
-
-logging.info('Printing SiteCode')
-data = response.json()
-data = normalize(data)
-#data = json.loads(data)
-
-#print ( json.dumps( data , indent = 2 ) )
-
-logging.info('Creating staging table...')
-
-# Example to create a simple test table
-StagingTable = db.Table('lonaqn_staging', dbmeta,
-    db.Column('LocalAuthorityCode', db.Integer),
-    db.Column('LocalAuthorityName', db.String(255)),
-    db.Column('SiteCode', db.String(255)),
-    db.Column('SiteName', db.String(255)),
-    db.Column('SiteType', db.String(255)),
-    db.Column('DateClosed', db.DateTime),
-    db.Column('DateOpened', db.DateTime),
-    db.Column('Latitude', db.Float),
-    db.Column('Longitude', db.Float),
-    db.Column('LatitudeWGS84', db.Float),
-    db.Column('LongitudeWGS84', db.Float),
-    db.Column('DisplayOffsetX', db.Float),
-    db.Column('DisplayOffsetY', db.Float),
-    db.Column('DataOwner', db.String(255)),
-    db.Column('DataManager', db.String(255)),
-    db.Column('SiteLink', db.String(255))
+def fetch_sites(cfg) -> list:
+    """Fetch the LAQN site list with retries and a bounded timeout."""
+    retries = Retry(
+        total=3,
+        backoff_factor=1,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
     )
-dbmeta.create_all(engine)
-
-logging.info("Loading data to staging table...")
-
-#print ( data ) 
-
-for sensor in data['Sites']['Site']:
-    logging.info("Adding data for: " + sensor['SiteCode'])
-#    print("SiteCode: " + sensor['SiteCode'])
-
-    try:
-        mydateopened = datetime.strptime(sensor['DateOpened'],'%Y-%m-%d %H:%M:%S')
-    except:
-        mydateopened = None
-
-    try:
-        mydateclosed = datetime.strptime(sensor['DateClosed'],'%Y-%m-%d %H:%M:%S')
-    except:
-        mydateclosed = None
-
-    stmt = mysql_insert(StagingTable).values( LocalAuthorityCode = sensor['LocalAuthorityCode'],
-    LocalAuthorityName = sensor['LocalAuthorityName'],
-    SiteCode = sensor['SiteCode'],
-    SiteName = sensor['SiteName'],
-    SiteType = sensor['SiteType'],
-    DateClosed = mydateclosed,
-    DateOpened = mydateopened,
-    Latitude = sensor['Latitude'] if sensor['Latitude'] else None,
-    Longitude = sensor['Longitude'] if sensor['Longitude'] else None,
-    LatitudeWGS84 = sensor['LatitudeWGS84'] if sensor['LatitudeWGS84'] else None,
-    LongitudeWGS84 = sensor['LongitudeWGS84'] if sensor['LongitudeWGS84'] else None,
-    DisplayOffsetX = sensor['DisplayOffsetX'] if sensor['DisplayOffsetX'] else None,
-    DisplayOffsetY = sensor['DisplayOffsetY'] if sensor['DisplayOffsetY'] else None,
-    DataOwner = sensor['DataOwner'],
-    DataManager = sensor['DataManager'],
-    SiteLink = sensor['SiteLink']
+    url = (
+        f"{cfg.lonaqn_url_root}Information/MonitoringSites/"
+        f"GroupName={quote(cfg.lonaqn_group_name)}/{quote(cfg.lonaqn_format)}"
     )
-    stmt = stmt.on_duplicate_key_update({c.name: stmt.inserted[c.name] for c in stmt.table.columns})
+    with requests.Session() as session:
+        session.mount("https://", HTTPAdapter(max_retries=retries))
+        response = session.get(url, timeout=(5, 30))
+        response.raise_for_status()
+        data = response.json()
 
-    res = dbconn.execute(stmt) 
+    data = normalize_keys(data)
+    try:
+        sites = data["Sites"]["Site"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError("Unexpected JSON shape from LAQN MonitoringSites") from exc
+    if not isinstance(sites, list):
+        raise ValueError("Expected a list of LAQN sites")
+    return sites
 
-dbconn.commit()
 
-logging.info('Done.')
+def transform(sites: list) -> list:
+    """Map LAQN site records onto staging rows."""
+    rows = []
+    for site in sites:
+        if not isinstance(site, dict):
+            logger.warning("Skipping non-object record: %r", site)
+            continue
+        site_code = site.get("SiteCode")
+        if not site_code:
+            logger.warning("Skipping record with no SiteCode")
+            continue
+
+        rows.append(
+            {
+                "LocalAuthorityCode": site.get("LocalAuthorityCode"),
+                "LocalAuthorityName": site.get("LocalAuthorityName"),
+                "SiteCode": site_code,
+                "SiteName": site.get("SiteName"),
+                "SiteType": site.get("SiteType"),
+                "DateClosed": parse_lonaqn_timestamp(
+                    site.get("DateClosed"), site_code, "DateClosed"
+                ),
+                "DateOpened": parse_lonaqn_timestamp(
+                    site.get("DateOpened"), site_code, "DateOpened"
+                ),
+                "Latitude": site.get("Latitude") or None,
+                "Longitude": site.get("Longitude") or None,
+                "LatitudeWGS84": site.get("LatitudeWGS84") or None,
+                "LongitudeWGS84": site.get("LongitudeWGS84") or None,
+                "DisplayOffsetX": site.get("DisplayOffsetX") or None,
+                "DisplayOffsetY": site.get("DisplayOffsetY") or None,
+                "DataOwner": site.get("DataOwner"),
+                "DataManager": site.get("DataManager"),
+                "SiteLink": site.get("SiteLink"),
+            }
+        )
+    return rows
+
+
+def _table(metadata: db.MetaData) -> db.Table:
+    return db.Table(
+        "lonaqn_staging",
+        metadata,
+        *(
+            db.Column(name, col_type, primary_key=(name in PRIMARY_KEY))
+            for name, col_type in COLUMNS
+        ),
+    )
+
+
+def load(engine, rows: list) -> None:
+    """Upsert sites in a single transaction."""
+    if not rows:
+        return
+    metadata = db.MetaData()
+    table = _table(metadata)
+    metadata.create_all(engine)
+
+    with engine.begin() as conn:
+        stmt = mysql_insert(table).values(rows)
+        update_columns = {
+            column.name: stmt.inserted[column.name]
+            for column in table.columns
+            if column.name not in PRIMARY_KEY
+        }
+        if update_columns:
+            stmt = stmt.on_duplicate_key_update(update_columns)
+        conn.execute(stmt)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="fetch and validate data without writing to the database",
+    )
+    args = parser.parse_args(argv)
+
+    setup_logging("lonaqn.log")
+    try:
+        cfg = get_config()
+        logger.info("DB target: %s", cfg.safe_summary())
+
+        sites = fetch_sites(cfg)
+        rows = transform(sites)
+        logger.info("Fetched %d LAQN sites", len(rows))
+
+        if args.dry_run:
+            logger.info("Dry run complete; no database changes made")
+            return 0
+
+        engine = cfg.create_engine()
+        load(engine, rows)
+        logger.info("Upserted %d sites into lonaqn_staging", len(rows))
+        return 0
+    except Exception:
+        logger.exception("Pipeline failed")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

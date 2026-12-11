@@ -1,131 +1,224 @@
 #!/usr/bin/python3
+"""Fetch LAQN readings for one site and upsert them into MySQL."""
 
-import sys
+from __future__ import annotations
+
+import argparse
 import logging
-import configparser
-import urllib3
-import xmltodict, json
-import pprint
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from urllib.parse import quote
+
+import requests
 import sqlalchemy as db
+import xmltodict
+from requests.adapters import HTTPAdapter
+from saxonche import PySaxonProcessor
 from sqlalchemy.dialects.mysql import insert as mysql_insert
-from saxonche import *
-from datetime import date, timedelta, datetime
+from urllib3.util.retry import Retry
 
-def fixkey(key):
-   return key.replace("@", "")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-def normalize(data):
-    if isinstance(data, dict):
-        data = { fixkey(key): normalize(value) for key, value in data.items() }
-    elif isinstance(data, list):
-        data = [ normalize(item) for item in data ]
+try:  # running as a script (catch/ is on sys.path)
+    from common import (
+        normalize_keys,
+        parse_lonaqn_timestamp,
+        setup_logging,
+        validate_date,
+        validate_site_code,
+    )
+except ImportError:  # running as a module
+    from catch.common import (
+        normalize_keys,
+        parse_lonaqn_timestamp,
+        setup_logging,
+        validate_date,
+        validate_site_code,
+    )
 
-    return data
+from config import get_config
 
 logger = logging.getLogger(__name__)
 
-logging.basicConfig(filename='log/lonaqn.log', level=logging.INFO)
-logger.info('Started')
+XSLT_PATH = Path(__file__).with_name("lonaqn-transform.xslt")
 
-if len(sys.argv) < 2: 
-    logging.error("Sitecode missing.") 
-    print("ERROR: Sitecode missing.")
-    sys.exit(1)
+COLUMNS = [
+    ("Species", db.String(255)),
+    ("Unit", db.String(255)),
+    ("SiteCode", db.String(255)),
+    ("MeasurementDateGMT", db.DateTime),
+    ("Data", db.Float),
+]
 
-sitecode = sys.argv[1]
+PRIMARY_KEY = ("SiteCode", "Species", "MeasurementDateGMT")
 
-if len(sys.argv) < 4:
-    startdate = (date.today() - timedelta(days = 1)).strftime('%d-%m-%Y')
-    enddate = (date.today()).strftime('%d-%m-%Y')
-else:
-    startdate = sys.argv[2]
-    enddate = sys.argv[3]
 
-Config = configparser.ConfigParser()
+def fetch_xml(cfg, site_code: str, start_date: str, end_date: str) -> str:
+    """Fetch the LAQN wide XML for one site and date range."""
+    retries = Retry(
+        total=3,
+        backoff_factor=1,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+    )
+    url = (
+        f"{cfg.lonaqn_url_root}Data/Wide/Site/SiteCode={quote(site_code)}/"
+        f"StartDate={quote(start_date)}/EndDate={quote(end_date)}"
+    )
+    with requests.Session() as session:
+        session.mount("https://", HTTPAdapter(max_retries=retries))
+        response = session.get(url, timeout=(5, 60))
+        response.raise_for_status()
+        text = response.text
 
-logging.info('Reading config file...')
-Config.read("project.ini")
+    if not text.strip():
+        raise ValueError(f"Empty response from LAQN for site {site_code}")
+    return text
 
-urlroot = Config.get('LonAQN', 'URLROOT')
 
-urldatawidexml = 'Data/Wide/Site/SiteCode=' + sitecode + '/StartDate=' + startdate + '/EndDate=' + enddate
+def transform(xml_text: str, site_code: str) -> list:
+    """Flatten the LAQN XML with the XSLT and build staging rows."""
+    proc = PySaxonProcessor(license=False)
+    xsltproc = proc.new_xslt30_processor()
+    srcxmldoc = proc.parse_xml(xml_text=xml_text)
+    executable = xsltproc.compile_stylesheet(stylesheet_file=str(XSLT_PATH))
+    outxmldoc = executable.transform_to_string(xdm_node=srcxmldoc)
 
-urlfetch = urlroot + urldatawidexml
-
-xmltxt = ((urllib3.request("GET", urlfetch)).data).decode("utf-8")
-
-proc = PySaxonProcessor(license=False)
-
-#with open('sensorsdata.lonaqn.raw.xml') as fdxml:
-#  xmltxt = fdxml.read()
-
-xsltproc = proc.new_xslt30_processor()
-srcxmldoc = proc.parse_xml( xml_text = xmltxt )
-executable = xsltproc.compile_stylesheet(stylesheet_file="catch/lonaqn-transform.xslt")
-outxmldoc = executable.transform_to_string(xdm_node=srcxmldoc)
-
-#with open('lonaqn-test.xml') as fd:
-#    o = xmltodict.parse(fd.read())
-
-o = xmltodict.parse( outxmldoc )
-
-mysqldbconnstring = Config.get('MYSQLDB', 'CONNSTR')
-
-logging.info("Attempting to connect to db...")
-
-engine = db.create_engine(mysqldbconnstring, echo=True)
-
-dbconn = engine.connect()
-dbmeta = db.MetaData()
-
-data = normalize(o)
-
-logging.info('Creating staging table...')
-
-# Example to create a simple test table
-StagingTable = db.Table('lonaqn_sensordata_staging', dbmeta,
-    db.Column('Species', db.String(255)),
-    db.Column('Unit', db.String(255)),
-    db.Column('SiteCode', db.String(255)),
-    db.Column('MeasurementDateGMT', db.DateTime),
-    db.Column('Data', db.Float)
-)
-dbmeta.create_all(engine)
-
-logging.info("Loading data to staging table...")
-
-for measurements in data['AirQualityData']['RawAQData']['Data']:
-    print ( measurements )
-
+    parsed = normalize_keys(xmltodict.parse(outxmldoc))
     try:
-        mymeasurementdategmt = datetime.strptime(measurements['MeasurementDateGMT'],'%Y-%m-%d %H:%M')
-    except:
-        mymeasurementdategmt = None
+        measurements = parsed["AirQualityData"]["RawAQData"]["Data"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(
+            f"Unexpected XML shape from LAQN for site {site_code}"
+        ) from exc
+    if isinstance(measurements, dict):
+        measurements = [measurements]
+    if not isinstance(measurements, list):
+        raise ValueError(f"Expected a list of readings for site {site_code}")
 
-    i = 1
+    rows = []
+    for measurement in measurements:
+        measured_at = parse_lonaqn_timestamp(
+            measurement.get("MeasurementDateGMT"), site_code, "MeasurementDateGMT"
+        )
+        if measured_at is None:
+            continue
 
-    try:
-        while True:    
-            stmt = mysql_insert(StagingTable).values( SiteCode = sitecode,
-                MeasurementDateGMT = mymeasurementdategmt,
-                Species = measurements['Data' + str(i) + 'Species'],
-                Unit = measurements['Data' + str(i) + 'Unit'],
-                Data = measurements['Data' + str(i)] if measurements['Data' + str(i)] else None
+        index = 1
+        while True:
+            species = measurement.get(f"Data{index}Species")
+            if species is None:
+                break
+            raw_value = measurement.get(f"Data{index}")
+            try:
+                data_value = (
+                    None
+                    if raw_value in (None, "")
+                    else float(raw_value)
+                )
+            except (TypeError, ValueError):
+                data_value = None
+            rows.append(
+                {
+                    "Species": species,
+                    "Unit": measurement.get(f"Data{index}Unit"),
+                    "SiteCode": site_code,
+                    "MeasurementDateGMT": measured_at,
+                    "Data": data_value,
+                }
             )
-            stmt = stmt.on_duplicate_key_update({c.name: stmt.inserted[c.name] for c in StagingTable.columns})
-            
-            res = dbconn.execute(stmt)
-            
-            i = i + 1
-    except KeyError:
-        
-         i = 1
+            index += 1
+    return rows
 
-#print(data)
 
-#pp = pprint.PrettyPrinter(indent=4)
-#pp.pprint(json.dumps(data))
+def _table(metadata: db.MetaData) -> db.Table:
+    return db.Table(
+        "lonaqn_sensordata_staging",
+        metadata,
+        *(
+            db.Column(name, col_type, primary_key=(name in PRIMARY_KEY))
+            for name, col_type in COLUMNS
+        ),
+    )
 
-dbconn.commit()
 
-logging.info('Done.')
+def load(engine, rows: list) -> None:
+    """Upsert readings in a single transaction."""
+    if not rows:
+        return
+    metadata = db.MetaData()
+    table = _table(metadata)
+    metadata.create_all(engine)
+
+    with engine.begin() as conn:
+        stmt = mysql_insert(table).values(rows)
+        update_columns = {
+            column.name: stmt.inserted[column.name]
+            for column in table.columns
+            if column.name not in PRIMARY_KEY
+        }
+        if update_columns:
+            stmt = stmt.on_duplicate_key_update(update_columns)
+        conn.execute(stmt)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sitecode", help="LAQN site code, e.g. MY1")
+    parser.add_argument(
+        "startdate",
+        nargs="?",
+        help="start date DD-MM-YYYY (default: yesterday)",
+    )
+    parser.add_argument(
+        "enddate",
+        nargs="?",
+        help="end date DD-MM-YYYY (default: today)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="fetch and validate data without writing to the database",
+    )
+    args = parser.parse_args(argv)
+
+    setup_logging("lonaqn.log")
+    try:
+        site_code = validate_site_code(args.sitecode)
+        start_date = args.startdate or (
+            date.today() - timedelta(days=1)
+        ).strftime("%d-%m-%Y")
+        end_date = args.enddate or date.today().strftime("%d-%m-%Y")
+        validate_date(start_date, context="start date")
+        validate_date(end_date, context="end date")
+        if datetime.strptime(start_date, "%d-%m-%Y") > datetime.strptime(
+            end_date, "%d-%m-%Y"
+        ):
+            raise ValueError("Start date must not be after end date")
+
+        cfg = get_config()
+        logger.info("DB target: %s", cfg.safe_summary())
+        logger.info("Fetching LAQN site %s from %s to %s", site_code, start_date, end_date)
+
+        xml_text = fetch_xml(cfg, site_code, start_date, end_date)
+        rows = transform(xml_text, site_code)
+        logger.info("Parsed %d readings for site %s", len(rows), site_code)
+
+        if args.dry_run:
+            logger.info("Dry run complete; no database changes made")
+            return 0
+
+        engine = cfg.create_engine()
+        load(engine, rows)
+        logger.info("Upserted %d readings for site %s", len(rows), site_code)
+        return 0
+    except Exception:
+        logger.exception("Pipeline failed")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
