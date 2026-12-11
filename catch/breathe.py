@@ -61,7 +61,12 @@ def fetch_sensors(cfg) -> list:
         allowed_methods=frozenset({"GET"}),
     )
     with requests.Session() as session:
-        session.headers.update({"X-API-KEY": cfg.breathe_api_key})
+        session.headers.update(
+            {
+                "X-API-KEY": cfg.breathe_api_key,
+                "Content-Type": "application/json",
+            }
+        )
         session.mount("https://", HTTPAdapter(max_retries=retries))
         response = session.get(cfg.breathe_url_root + "ListSensors", timeout=(5, 30))
         response.raise_for_status()
