@@ -2,16 +2,31 @@ services:
   mysql:
     image: mysql:8.0
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-localroot}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-airquality}
       MYSQL_USER: ${MYSQL_USER:-project}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD"]
+      # MYSQL_PWD keeps the password out of the process arguments.
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]
       interval: 5s
+      timeout: 5s
       retries: 20
+
+  db-init:
+    image: mysql:8.0
+    env_file: .env
+    environment:
+      MYSQL_HOST: mysql
+    volumes:
+      - ./database:/database:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: ["bash", "/database/init.sh"]
+    restart: "no"
 
   api:
     build: .
@@ -19,11 +34,18 @@ services:
     environment:
       MYSQL_HOST: mysql
       FLASK_HOST: 0.0.0.0
+      WEB_USERNAME: ${WEB_USERNAME:?Set WEB_USERNAME in .env}
+      WEB_PASSWORD: ${WEB_PASSWORD:?Set WEB_PASSWORD in .env}
+      WEB_SECRET_KEY: ${WEB_SECRET_KEY:?Set WEB_SECRET_KEY in .env}
     ports:
-      - "8080:8080"
+      # Bind to the host loopback only. Use a reverse proxy with TLS for remote access.
+      - "127.0.0.1:8080:8080"
     depends_on:
       mysql:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
   pipeline:
     build: .
@@ -34,7 +56,9 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-    command: ["python", "breathe.py"]
+      db-init:
+        condition: service_completed_successfully
+    command: ["python", "catch/breathe.py"]
 
 volumes:
   mysql-data:
