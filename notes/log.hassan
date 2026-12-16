@@ -84,3 +84,7 @@ LAQN backfill 11-12 to 17-12: 70 sites, ~5,000 readings/day, valid site-days 141
 xmltojson.py upsert: Data = COALESCE(new, old). Tested on MY1 12-12 00:00: restored 2 values, then a window
 ending at that hour (sends it empty) left them at 2 (before the fix it went to 0)
 Re-ran LAQN 08-12 to 17-12 for all sites to repair the midnights emptied earlier
+found: doCatch_*/launcherWrap.sh/startBottle.sh are git ignored(local only) -> crontab.txt now use
+tracked scripts ./catch/breathe_sensordata.sh and ./catch/doLonAQNDailyUpdate.(both tested from the root)
+backups no go to backup/ with date+time ( new backup.sh); dbbackup/ no longer used
+TODO: check cron.log after 10:23 on 17-12; run pytest; test web login 
