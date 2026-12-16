@@ -7,6 +7,7 @@ import argparse
 import logging
 import sys
 from pathlib import Path
+from urllib.parse import urlencode
 
 import requests
 import sqlalchemy as db
@@ -41,62 +42,115 @@ COLUMNS = [
 
 PRIMARY_KEY = ("SiteCode", "Species", "DateTime")
 
+BATCH_SIZE = 1000
 
-def fetch_sensordata(cfg) -> list:
-    """Fetch SensorData with retries and a bounded timeout."""
-    retries = Retry(
+def make_session(cfg) -> requests.Session:
+    """ HTTP session with the API key, retries and backoff configured """
+    retry_strategy = Retry(
         total=3,
         backoff_factor=1,
         status_forcelist=(429, 500, 502, 503, 504),
         allowed_methods=frozenset({"GET"}),
     )
-    with requests.Session() as session:
-        session.headers.update(
+    session = requests.Session()
+    session.headers.update(
             {
-                "X-API-KEY": cfg.breathe_api_key,
+                "X-API-Key": cfg.breathe_api_key,
                 "Content-Type": "application/json",
             }
+    )
+    session.mount("https://", HTTPAdapter(max_retries=retry_strategy))
+    return session
+
+def fetch_sensordata(cfg, params: dict | None = None, session=None) -> list:
+    """Fetch SensorData with retiries and a bounded timeout.
+    no params: the latest hour for all sensors.
+    params with SiteCode, startTiime, endTIme,: that site's reading in the window."""
+
+    own_session = session is None
+    if own_session:
+          session = make_session(cfg)
+    try:
+        response = session.get(
+            cfg.breathe_url_root + "SensorData",
+            params=urlencode(params,safe=":") if params else None,
+            timeout=(5, 30),
         )
-        session.mount("https://", HTTPAdapter(max_retries=retries))
-        response = session.get(cfg.breathe_url_root + "SensorData", timeout=(5, 30))
         response.raise_for_status()
         data = response.json()
 
+    finally:
+            if own_session:
+                    session.close()
     if not isinstance(data, list):
-        raise ValueError("Expected a JSON list from SensorData")
+          raise ValueError("Expected a JSON list from SensorData")
     return data
 
+def api_time(value) -> str:
+    """ format a naive UTC datetime the way the Breathe API Expects."""
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def site_codes(engine) -> list:
+    """All Breathe site codes known in breathe_staging."""
+    with engine.connect() as conn:
+          result = conn.execute(
+                db.text("SELECT DISTINCT SiteCode FROM breathe_staging "
+                "where SiteCode IS NOT NULL ORDER BY SiteCode"
+                )
+          )
+          return [row[0] for row in result]
+
+def fetch_range(cfg, codes: list, start, end, session=None) -> list:
+    """Fetch a time window one site at a time; one failing site does not stop the others."""
+    records = []
+    failed_sites = []
+    with make_session(cfg) as session:
+          for number, code in enumerate(codes, start=1):
+                params = {
+                      "SiteCode": code,
+                      "startTime": api_time(start),
+                      "endTime": api_time(end),
+                }
+                try:
+                    data = fetch_sensordata(cfg, params=params, session=session)
+                    records.extend(data)
+                    logger.info("[%d/%d] %s: %d records", number, len(codes), code, len(data))
+                except Exception as exc:
+                    failed_sites.append(code)
+                    logger.warning("[%d/%d] %s failed: %s", number, len(codes), code, exc)
+    if failed_sites:
+        logger.warning("%d site(s) failed: %s", len(failed_sites), ", ".join(failed_sites))
+    return records
 
 def transform(records: list) -> list:
-    """Map API records onto staging rows, skipping records missing key fields."""
-    rows = []
-    for record in records:
-        if not isinstance(record, dict):
-            logger.warning("Skipping non-object record: %r", record)
-            continue
+                """Map API records onto staging rows, skipping any records that are missing required fields."""
+                rows = []
+                for record in records:
+                        if not isinstance(record, dict):
+                            logger.warning("Skipping non-dict record: %r", record)
+                            continue
+                       
+                        site_code = record.get("SiteCode")
+                        species = record.get("Species")
+                        measured_at = parse_timestamp(record.get("DateTime"), site_code, "DateTime")
+                        if not site_code or not species or measured_at is None:
+                            logger.warning("Skipping record with missing required fields: %r", record)
+                            continue
 
-        site_code = record.get("SiteCode")
-        species = record.get("Species")
-        measured_at = parse_timestamp(record.get("DateTime"), site_code, "DateTime")
-        if not site_code or not species or measured_at is None:
-            logger.warning("Skipping incomplete reading: %r", record)
-            continue
-
-        rows.append(
-            {
-                "Species": species,
-                "Source": record.get("Source"),
-                "Units": record.get("Units"),
-                "SiteCode": site_code,
-                "DateTime": measured_at,
-                "Duration": record.get("Duration"),
-                "ScaledValue": record.get("ScaledValue"),
-                "RatificationStatus": record.get("RatificationStatus"),
-                "SensorContract": record.get("SensorContract"),
-            }
-        )
-    return rows
-
+                        rows.append(
+                            {
+                                "Species": species,
+                                "Source": record.get("Source"),
+                                "Units": record.get("Units"),
+                                "SiteCode": site_code,
+                                "DateTime": measured_at,
+                                "Duration": record.get("Duration"),
+                                "ScaledValue": record.get("ScaledValue"),
+                                "RatificationStatus": record.get("RatificationStatus"),
+                                "SensorContract": record.get("SensorContract"),
+                            }
+                        )
+                return rows
 
 def _table(metadata: db.MetaData) -> db.Table:
     return db.Table(
@@ -108,9 +162,8 @@ def _table(metadata: db.MetaData) -> db.Table:
         ),
     )
 
-
 def load(engine, rows: list) -> None:
-    """Upsert readings in a single transaction."""
+    """Upsert readings in a single transaction, in batches."""
     if not rows:
         return
     metadata = db.MetaData()
@@ -118,15 +171,16 @@ def load(engine, rows: list) -> None:
     metadata.create_all(engine)
 
     with engine.begin() as conn:
-        stmt = mysql_insert(table).values(rows)
-        update_columns = {
-            column.name: stmt.inserted[column.name]
-            for column in table.columns
-            if column.name not in PRIMARY_KEY
-        }
-        if update_columns:
-            stmt = stmt.on_duplicate_key_update(update_columns)
-        conn.execute(stmt)
+        for first in range(0, len(rows), BATCH_SIZE):
+            stmt = mysql_insert(table).values(rows[first:first + BATCH_SIZE])
+            update_columns = {
+                column.name: stmt.inserted[column.name]
+                for column in table.columns
+                if column.name not in PRIMARY_KEY
+            }
+            if update_columns:
+                stmt = stmt.on_duplicate_key_update(update_columns)
+            conn.execute(stmt)
 
 
 def main(argv=None) -> int:
@@ -136,14 +190,41 @@ def main(argv=None) -> int:
         action="store_true",
         help="fetch and validate data without writing to the database",
     )
+
+    parser.add_argument(
+            "--start",
+            help="backfill window start,UTC, e.g. 2026-12-09T20:00:00Z (needs --end)",
+    )
+
+    parser.add_argument(
+            "--end",
+            help="backfill window end, UTC, e.g. 2026-12-16T18:00:00Z (needs --start)",
+    )
     args = parser.parse_args(argv)
+
+    if bool(args.start) != bool(args.end):
+        parser.error("--start and --end must be given together")
+    start = end = None
+    if args.start:
+        start = parse_timestamp(args.start, "command line", "--start")
+        end = parse_timestamp(args.end, "command line", "--end")
 
     setup_logging("breathe.log")
     try:
         cfg = get_config()
         logger.info("DB target: %s", cfg.safe_summary())
+        engine = None
 
-        records = fetch_sensordata(cfg)
+        if start is None:
+            records = fetch_sensordata(cfg)
+        else:
+            engine = cfg.create_engine()
+            codes = site_codes(engine)
+            logger.info(
+                    "Backfill %s to %s for %d sites", api_time(start), api_time(end), len(codes)
+            )
+            records = fetch_range(cfg, codes, start, end)
+
         rows = transform(records)
         logger.info("Fetched %d valid readings", len(rows))
 
@@ -151,7 +232,7 @@ def main(argv=None) -> int:
             logger.info("Dry run complete; no database changes made")
             return 0
 
-        engine = cfg.create_engine()
+        engine = engine or cfg.create_engine()
         load(engine, rows)
         logger.info("Upserted %d readings into breathe_sensordata_staging", len(rows))
         return 0

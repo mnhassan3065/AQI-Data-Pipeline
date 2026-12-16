@@ -66,3 +66,21 @@ Found: daily download misses late LAQN data - todo: fetch last 3 days
 - docs/: airquality_db_erd.pdf (ERD from PlantUML), data_dictionary.docx
 - docs/: data_dictionary.docx (edited) + data_dictionary.md (pandoc -t gfm from the docx), airquality_db_erd.pdf
 - docs/data_dictionary.md: cleaned (empty headings removed),matches docx
+
+16-12-2026
+Cron was never installed (crontab empty) no data 11-16 Dec. Breathe newest was 11-12 19:00
+crontab.txt added to project, installed with: crontab crontab.txt
+17 * * * *  doCatch_breathe_sensordata (hourly)
+23 10 * * * doCatch_doLonAQNDailyUpdate (daily, last 3 days + species + backup)
+Fixed typo in P= path (AQI-Data_Pipeline -> AQI-Data-Pipeline)
+Found: Breathe SensorData with no parameters returns the latest hour only
+breathe_sensordata.py: optional --start/--end backfill, one site at a time (API needs a location filter)
+batched upsert (1000 rows), failed sites logged and skipped. No arguments = same as before (cron)
+Backfill 09-12 00:00 to 16-12 22:00: 198 sites, 138,093 readings upserted, gap closed
+BUG found + fixed: common.py parse_lonaqn_timestamp() only accepted 'YYYY-MM-DD HH:MM:SS';
+LAQN readings come as 'YYYY-MM-DD HH:MM' -> every reading rejected, 0 saved since the new xmltojson.py.
+Now accepts both formats. Would also have broken the daily cron
+LAQN backfill 11-12 to 17-12: 70 sites, ~5,000 readings/day, valid site-days 1417 -> 2639, 0 unparseable
+xmltojson.py upsert: Data = COALESCE(new, old). Tested on MY1 12-12 00:00: restored 2 values, then a window
+ending at that hour (sends it empty) left them at 2 (before the fix it went to 0)
+Re-ran LAQN 08-12 to 17-12 for all sites to repair the midnights emptied earlier

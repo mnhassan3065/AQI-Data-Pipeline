@@ -1,0 +1,8 @@
+# AQI-Data-Pipeline schedule. Install with : crontab crontab.txt
+P=/home/flying/Documents/BscFinalProject/AQI-Data-Pipeline
+
+# Breathe reading: every hour at :17
+17 * * * * cd $P && ./doCatch_breathe_sensordata >> log/cron.log 2>&1
+
+# LAQN last 3 days + species refresh + backup: everyday at 10:23
+23 10 * * * cd $P && ./doCatch_doLonAQNDailyUpdate >> log/cron.log 2>&1

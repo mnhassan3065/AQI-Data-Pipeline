@@ -160,6 +160,8 @@ def load(engine, rows: list) -> None:
             for column in table.columns
             if column.name not in PRIMARY_KEY
         }
+        if "Data" in update_columns:
+            update_columns["Data"] = db.func.coalesce(stmt.inserted["Data"], table.c.Data)
         if update_columns:
             stmt = stmt.on_duplicate_key_update(update_columns)
         conn.execute(stmt)

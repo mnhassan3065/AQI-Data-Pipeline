@@ -53,16 +53,19 @@ def parse_timestamp(value, context: str = "", field: str = "") -> datetime | Non
 
 
 def parse_lonaqn_timestamp(value, context: str = "", field: str = "") -> datetime | None:
-    """Parse the LAQN ``YYYY-MM-DD HH:MM:SS`` format."""
+    """Parse LAQN timestamps: 'YYYY-MM-DD HH:MM:SS' (site list) or 'YYYY-MM-DD HH:MM' (readings)."""
     if value in (None, ""):
         return None
-    try:
-        return datetime.strptime(str(value).strip(), "%Y-%m-%d %H:%M:%S")
-    except (TypeError, ValueError):
-        logging.getLogger(__name__).warning(
-            "Unparseable %s for %s: %r", field or "timestamp", context or "record", value
-        )
-        return None
+    text = str(value).strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    logging.getLogger(__name__).warning(
+        "Unparseable %s for %s: %r", field or "timestamp", context or "record", value
+    )
+    return None
 
 
 def normalize_keys(data):
