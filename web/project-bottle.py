@@ -66,7 +66,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 CFG = get_config()
-LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+#LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+LOCAL_HOSTS = {"127.0.0.1", "project.degree.com", "::1"}
 
 if bool(CFG.web_username) != bool(CFG.web_password):
     raise RuntimeError("WEB_USERNAME and WEB_PASSWORD must be set together")
@@ -152,11 +153,11 @@ def protect_request():
 def security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "no-referrer")
+#    response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault(
         "Content-Security-Policy",
         "default-src 'self'; "
-        "img-src 'self' data:; "
+        "img-src 'self' data: https://tile.openstreetmap.org; "
         "style-src 'self' 'unsafe-inline'; "
         "script-src 'self' 'unsafe-inline'; "
         "connect-src 'self'; "
@@ -405,7 +406,7 @@ def listsensors():
     return runQryGetJSON(breathe_staging.select())
 
 
-@app.route("/getlonaqnexclusion", methods=["GET"])
+@app.route("/getlonaqnexclusion", methods=["GET","POST"])
 def getlonaqnexclusion():
     table = _table("vw_lonaqn_getexcludelisttb")
     query = apply_sort(table.select(), table)
@@ -429,28 +430,28 @@ def updatelonaqnexclusion():
     return "OK"
 
 
-@app.route("/breathelistsensorstb", methods=["GET"])
+@app.route("/breathelistsensorstb", methods=["GET","POST"])
 def breathelistsensorstb():
     table = _table("breathe_staging")
     query = apply_sort(table.select(), table)
     return runQryGetJSON(query)
 
 
-@app.route("/breathesensordatatb", methods=["GET"])
+@app.route("/breathesensordatatb", methods=["GET","POST"])
 def breathesensordatatb():
     table = _table("breathe_sensordata_staging")
     query = apply_sort(table.select(), table)
     return runQryGetJSON(query)
 
 
-@app.route("/lonaqnlistsensorstb", methods=["GET"])
+@app.route("/lonaqnlistsensorstb", methods=["GET","POST"])
 def lonaqnlistsensorstb():
     table = _table("lonaqn_staging")
     query = apply_sort(table.select(), table)
     return runQryGetJSON(query)
 
 
-@app.route("/lonaqnsensordatatb", methods=["GET"])
+@app.route("/lonaqnsensordatatb", methods=["GET","POST"])
 def lonaqnsensordatatb():
     table = _table("vw_lonaqn_sitesensordatatb")
     query = apply_sort(table.select(), table)
@@ -460,6 +461,7 @@ def lonaqnsensordatatb():
 if __name__ == "__main__":
     logger.info("Started")
     app.run(
+        ssl_context=('./ssl/cert.pem', './ssl/key.pem'),
         host=CFG.flask_host,
         port=CFG.flask_port,
         debug=CFG.flask_debug,

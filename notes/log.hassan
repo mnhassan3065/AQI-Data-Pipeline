@@ -88,3 +88,13 @@ found: doCatch_*/launcherWrap.sh/startBottle.sh are git ignored(local only) -> c
 tracked scripts ./catch/breathe_sensordata.sh and ./catch/doLonAQNDailyUpdate.(both tested from the root)
 backups no go to backup/ with date+time ( new backup.sh); dbbackup/ no longer used
 TODO: check cron.log after 10:23 on 17-12; run pytest; test web login 
+- Cron ran 00:17 and 01:17 then stopped: laptop went to sleep, so no hourly runs 02:17-11:17 and no 10:23 daily
+- Caught up 12:00: daily update OK (16-12 LAQN 4196 -> 4995, late data), Breathe backfill 00:00-12:00 = 8294 readings
+- Lesson: a laptop is not a server; scheduled jobs need an always-on machine. Automatic suspend turned off when plugged in
+- Note: plain python3 needs the venv active; the .sh wrappers activate it themselves
+- 18-12: day 1 OK (hourly + 10:23 daily + backup, no gaps)
+- 19-12: day 2 OK (hourly no gaps, 10:24 daily + backup)
+- 20-12: day 3 OK (hourly no gaps, 10:24 daily + backup)
+- 21-12: day 4 hourly OK to 18:17, LAQN 21-12 00:00, backup OK
+- 20-12: day 4 OK (hourly no gaps, 10:24 daily + backup)
+- 22-12: day 5 OK (hourly to 21:17, LAQN 22-12 00:00, backup 1.6M OK)

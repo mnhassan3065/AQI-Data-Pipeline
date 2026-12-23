@@ -2,6 +2,9 @@
 <html>
 
 <head>
+
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' tile.openstreetmap.org; object-src 'none'; base-uri 'self';"> 
+
 <title>Leaflet Test Breathe</title>
 <link rel="stylesheet" type="text/css" href="js/themes/lightcolor/blue/jtable.css">
 <link rel="stylesheet" type="text/css" href="css/leaflet.css" />
@@ -19,6 +22,7 @@ url = "/listsensors" ;
 
 
 </script>
+
 
 </head>
 <body>
@@ -69,7 +73,6 @@ $("#testtable").jtable('load');
 </script>
 
 <script type="text/javascript">
-
 	const map = L.map('map').setView([51.505, -0.09], 13);
 
 	const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {

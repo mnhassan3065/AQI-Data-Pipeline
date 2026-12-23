@@ -128,7 +128,8 @@ def get_config() -> Config:
         or "airquality",
         flask_host=os.getenv("FLASK_HOST", "127.0.0.1").strip()
         or "127.0.0.1",
-        flask_port=_env_int("FLASK_PORT", 8080),
+#        flask_port=_env_int("FLASK_PORT", 8080),
+        flask_port=_env_int("FLASK_PORT", 44300),
         flask_debug=_env_bool("FLASK_DEBUG", False),
         sql_echo=_env_bool("SQL_ECHO", False),
         web_username=os.getenv("WEB_USERNAME", "").strip(),

@@ -1,4 +1,4 @@
--- Foreign keys. The information_schema check makes this file safe to re-run.
+-- Foreign keys and CHECK constraints. The information_schema check makes this file safe to re-run.
 DROP PROCEDURE IF EXISTS aqi_add_fk_if_missing;
 DELIMITER //
 CREATE PROCEDURE aqi_add_fk_if_missing(
@@ -40,6 +40,30 @@ CALL aqi_add_fk_if_missing(
        ADD CONSTRAINT fk_excluded_site
        FOREIGN KEY (SiteCode) REFERENCES lonaqn_staging (SiteCode)
        ON UPDATE CASCADE ON DELETE CASCADE'
+);
+
+-- Site coordinates must be real latitudes and longitudes
+CALL aqi_add_fk_if_missing(
+    'lonaqn_staging',
+    'ck_site_lat',
+    'ALTER TABLE lonaqn_staging
+       ADD CONSTRAINT ck_site_lat CHECK (Latitude BETWEEN -90 AND 90)'
+);
+
+CALL aqi_add_fk_if_missing(
+    'lonaqn_staging',
+    'ck_site_lon',
+    'ALTER TABLE lonaqn_staging
+       ADD CONSTRAINT ck_site_lon CHECK (Longitude BETWEEN -180 AND 180)'
+);
+
+-- A site cannot close before it opened
+CALL aqi_add_fk_if_missing(
+    'lonaqn_staging',
+    'ck_site_dates',
+    'ALTER TABLE lonaqn_staging
+       ADD CONSTRAINT ck_site_dates
+       CHECK (DateClosed IS NULL OR DateOpened IS NULL OR DateClosed >= DateOpened)'
 );
 
 DROP PROCEDURE IF EXISTS aqi_add_fk_if_missing;
