@@ -21,6 +21,8 @@ tmp/
 *.db
 *.log
 listsensors.raw.json*
+ssl/
+vms/
 
 # OS / editor
 .DS_Store
