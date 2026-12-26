@@ -1,0 +1,12 @@
+[Unit]
+Desription=AQI Pipeline Web Flask Service
+After=network.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash /home/user/AQI-Data-Pipeline/startBottle.sh
+Restart=always
+User=user
+WorkingDirectory=/home/user/AQI-Data-Pipeline
+[Install]
+WantedBy=multi-user.target
+

@@ -1,0 +1,19 @@
+# Fill in this file and copy to config.txt
+# config.txt itself is ignored in GIT
+
+# Breathe API
+BREATHE_URL_ROOT=
+BREATHE_API_KEY=
+
+# LONAQN API
+LONAQN_URL_ROOT=
+
+# Local MySQL
+MYSQL_HOST=
+MYSQL_PORT=3306
+MYSQL_DATABASE=
+MYSQL_USER=
+
+# Docker Compose only: root password for the MySQL container
+MYSQL_ROOT_PASSWORD=
+

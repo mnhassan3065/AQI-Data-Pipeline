@@ -1,0 +1,8 @@
+# AQI-Data-Pipeline schedule.
+P=${PWD}
+
+# Breathe reading: every hour at :17 minutes
+17 * * * * cd $P && ./fetch/breathe_sensordata.sh >> log/cron.log 2>&1
+
+# LAQN last 3 days + species refresh + backup: everyday at 10:23
+23 10 * * * cd $P && ./fetch/doLonAQNDailyUpdate.sh >> log/cron.log 2>&1

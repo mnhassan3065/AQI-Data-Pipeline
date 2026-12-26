@@ -1,0 +1,8 @@
+Restore DB Procedure:
+
+i) Ensure that airquality database has been created.
+ii) Copy the backup .gz file and gunzip: Rename to 'airquality-restore.dump'
+iii) Run:
+
+mysql -u root -D airquaity -p < airquality-restore.dump
+

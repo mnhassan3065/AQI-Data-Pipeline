@@ -1,0 +1,7 @@
+# AQI-Data-Pipeline Schedule: Database
+P=$PWD
+
+# Database Backup : Once a week (Sunday) at 23:01
+01 23 * * 0 cd $P && ./backup.sh >> log/cron.log 2>&1
+
+

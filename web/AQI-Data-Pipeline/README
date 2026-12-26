@@ -1,0 +1,11 @@
+AQI Data Pipeline : Web Services
+
+1) Run : 'setup.sh'
+- Sets up Python Virtual Environment
+- Recreates and sets up the necessary ssl components for https on the local bottle server.
+
+2) From the database server transfer the distribution ca.pem, client-cert.pem and client-key.pem files to the local mysql_ssl folder on this Web server
+
+3) Run : 'setup-service.sh'
+- Sets up launch for Bottle Flask server as AQIDataPipelineWeb service under systemd
+

@@ -1,0 +1,13 @@
+AQI Pipeline Database Setup
+
+After installation of mysql server on machine 'server3':
+
+i) Run : ./projectinitdb.sh
+- This will create the airquality database itself, setup users, reconfigure the server's server-cert.pem and server-key.pem for SSL access and configure the backup crontab
+
+ii) Run: ./create_airquality_schema.sh 
+- This will create the database objects
+
+or
+
+Restore a backup of the airquality database.
