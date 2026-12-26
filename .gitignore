@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 project.ini
+config.txt
+*.pem
 
 # Python
 __pycache__/
@@ -20,6 +22,7 @@ scratch/
 tmp/
 *.db
 *.log
+*.cron
 listsensors.raw.json*
 ssl/
 vms/
@@ -39,20 +42,18 @@ pdf/
 png/
 
 # Local convenience launchers and symlinks (not part of the repository)
-/catch/database
-/catch/dbbackup
-/catch/launchWrap.sh
-/catch/log
-/catch/mgmt.sh
-/catch/venv
-/catch/wrapper.common
+/fetch/database
+/fetch/dbbackup
+/fetch/launchWrap.sh
+/fetch/log
+/fetch/mgmt.sh
+/fetch/venv
+/fetch/wrapper.common
 /web/launchWrap.sh
 /web/log
 /web/pdf
 /web/png
 /web/venv
 /web/wrapper.common
-/doCatch.sh
 /doCatch_*
 /launchWrap.sh
-/startBottle.sh
