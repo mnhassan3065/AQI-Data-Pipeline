@@ -1,0 +1,7 @@
+
+sudo cp xmltojsonSvr.service /etc/systemd/system
+sudo systemctl daemon-reload
+sudo systemctl enable xmltojsonSvr.service
+sudo systemctl start xmltojsonSvr.service
+sudo systemctl status xmltojsonSvr.service
+

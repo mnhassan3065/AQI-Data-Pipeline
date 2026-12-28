@@ -1,0 +1,11 @@
+[Unit]
+Description=xml to json Server (RPI)
+After=network.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash /home/user/AQI-Data-Pipeline/xmltojsonSvr/start_xmltojsonSvr.sh
+Restart=Always
+User=user
+WorkingDirectory=/home/user/AQI-Data-Pipeline/xmltojsonSvr
+[Install]
+WantedBy=multi-user.target
