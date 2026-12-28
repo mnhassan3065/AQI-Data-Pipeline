@@ -23,10 +23,10 @@ echo "INFO: Installing / initialising Python virtual environment..."
 
 if [ "$(uname -m | grep '64')" != "" ] ; then
 # 64bit setup
-  sudo apt-get install -y python3.14-venv python3-tk
+  sudo apt-get install -y python3.14-venv python3-tk mysql
 else
 # 32bit setup
-  sudo apt-get install -y python3-venv python3-tk openjdk-25-jre-headless openjdk-25-jdk-headless
+  sudo apt-get install -y python3-venv python3-tk openjdk-25-jre-headless openjdk-25-jdk-headless default-mysql-client-core
 fi
 
 python3 -m venv ./venv
