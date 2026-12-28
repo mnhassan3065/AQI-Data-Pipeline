@@ -23,7 +23,6 @@ echo "INFO: Building daily LonAQN fetch script..."
 
 {
   echo "#!/usr/bin/bash"
-  echo "set -euo pipefail"
   echo 'PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"'
   echo 'cd "${PROJECT_ROOT}"'
   mysql -h "${MYSQL_HOSTNAME}" -u "${MYSQL_USERNAME}" -D "${DBNAME}" --ssl_ca=./mysql_ssl/ca.pem  --ssl_cert=./mysql_ssl/client-cert.pem  --ssl_key=./mysql_ssl/client-key.pem --batch --skip-column-names < "${DBSCRIPT}"
