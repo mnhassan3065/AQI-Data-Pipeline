@@ -64,4 +64,8 @@ if [ "${DRYRUN}" -eq 1 ]; then
   PYTHON_ARGS+=(--dry-run)
 fi
 
+set -a
+. ${TGTSCRIPTPATH}/../xmltojsonSvr/xmltojsonSvr.config
+set +a
+
 python3 ${TGTSCRIPTPATH}/xmltojson.py "${PYTHON_ARGS[@]}"

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import argparse
 import logging
 import sys
@@ -14,7 +15,11 @@ import requests
 import sqlalchemy as db
 import xmltodict
 from requests.adapters import HTTPAdapter
-from saxonche import PySaxonProcessor
+
+if (sys.maxsize > 2**32):
+# 64bit
+    from saxonche import PySaxonProcessor
+
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from urllib3.util.retry import Retry
 
@@ -81,11 +86,35 @@ def fetch_xml(cfg, site_code: str, start_date: str, end_date: str) -> str:
 
 def transform(xml_text: str, site_code: str) -> list:
     """Flatten the LAQN XML with the XSLT and build staging rows."""
-    proc = PySaxonProcessor(license=False)
-    xsltproc = proc.new_xslt30_processor()
-    srcxmldoc = proc.parse_xml(xml_text=xml_text)
-    executable = xsltproc.compile_stylesheet(stylesheet_file=str(XSLT_PATH))
-    outxmldoc = executable.transform_to_string(xdm_node=srcxmldoc)
+
+    if (sys.maxsize > 2**32):
+# 64bit
+        proc = PySaxonProcessor(license=False)
+        xsltproc = proc.new_xslt30_processor()
+        srcxmldoc = proc.parse_xml(xml_text=xml_text)
+        executable = xsltproc.compile_stylesheet(stylesheet_file=str(XSLT_PATH))
+        outxmldoc = executable.transform_to_string(xdm_node=srcxmldoc)
+    else:
+# 32bit
+        INPUT_XML_FILE = os.getenv('INPUT_XML_FILE', "/tmp/input.xml")
+        OUTPUT_XML_FILE = os.getenv('OUTPUT_XML_FILE', "/tmp/output.xml")
+        INPUT_FIFO = os.getenv('INPUT_FIFO', "/tmp/cmdin")
+        OUTPUT_FIFO = os.getenv('OUTPUT_FIFO', "/tmp/cmdout")
+        CMD_PROCESS = "PROC"
+
+        xml_input_file = open( INPUT_XML_FILE , "w" ) 
+        xml_input_file.write(xml_text)
+        xml_input_file.close()
+
+        with open ( INPUT_FIFO , "w" ) as fp:
+            fp.write("PROC") 
+
+        with open ( OUTPUT_FIFO, "r" ) as fp:
+            rval = fp.readline()
+
+        xml_output_file = open ( OUTPUT_XML_FILE , "r" )
+        outxmldoc = xml_output_file.read()
+        xml_output_file.close()
 
     parsed = normalize_keys(xmltodict.parse(outxmldoc))
     try:

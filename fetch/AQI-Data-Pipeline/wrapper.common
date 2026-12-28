@@ -24,6 +24,26 @@ setupVenv() {
   activateVenv
 }
 
+setupXmlToJsonSvr() {
+  echo "INFO: Setting up the xmlTojsonSvr Java Service (32bit only)"
+
+  ORIGPWD=`pwd`
+  cd ${PROJECT_ROOT}/xmltojsonSvr
+
+  ./build_xmltojsonSvr.sh
+
+  echo "INFO: Installing the xmltojsonSvr systemd service..."
+
+  sudo cp xmltojsonSvr.server /etc/systemd/system
+  sudo systemctl daemon-reload
+  sudo systemctl enable xmltojsonSvr.service
+  sudo systemctl start xmltojsonSvr.service
+
+  cd ${ORIGPWD}
+ 
+  echo "INFO: Done." 
+}
+
 initVenv() {
   echo "INFO: Initializing Python virtual environment..."
   if [ ! -d "${PROJECT_ROOT}/venv" ]; then
@@ -32,7 +52,17 @@ initVenv() {
   # shellcheck disable=SC1091
   . "${PROJECT_ROOT}/venv/bin/activate"
   python3 -m pip install --upgrade pip
-  python3 -m pip install -r "${PROJECT_ROOT}/requirements.txt"
+
+  if [ "$(uname -m | grep '64')" != "" ] ; then
+# 64bit setup
+    python3 -m pip install -r "${PROJECT_ROOT}/requirements.amd64.txt"
+  else
+# 32bit setup
+    python3 -m pip install -r "${PROJECT_ROOT}/requirements.x86.txt"
+    ln -s ${PROJECT_ROOT}/venv/lib/python3.13/site-packages/jdk4py/java-runtime /usr/lib/jvm/java-25-openjdk-armhf/
+    setupXmlToJsonSvr
+  fi
+
   exit 0
 }
 
