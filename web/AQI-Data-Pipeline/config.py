@@ -24,10 +24,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 # Loading a local config.txt is a no-op when the file is absent (e.g. in CI).
 load_dotenv(PROJECT_ROOT / "config.txt")
 
-DEFAULT_BREATHE_URL_ROOT = "https://breathe-london-7x54d7qf.ew.gateway.dev/"
-DEFAULT_LONAQN_URL_ROOT = "https://api.erg.ic.ac.uk/AirQuality/"
-
-
 def _required(name: str) -> str:
     """Return a non-empty environment variable or fail with a clear message."""
     value = os.getenv(name, "").strip()
@@ -61,11 +57,6 @@ def _url_root(name: str, default: str) -> str:
 
 @dataclass(frozen=True)
 class Config:
-    breathe_url_root: str
-    breathe_api_key: str
-    lonaqn_url_root: str
-    lonaqn_group_name: str
-    lonaqn_format: str
     mysql_host: str
     mysql_port: int
     mysql_user: str
@@ -123,12 +114,6 @@ def get_config() -> Config:
     print( test ) 
 
     return Config(
-        breathe_url_root=_url_root("BREATHE_URL_ROOT", DEFAULT_BREATHE_URL_ROOT),
-        breathe_api_key=_required("BREATHE_API_KEY"),
-        lonaqn_url_root=_url_root("LONAQN_URL_ROOT", DEFAULT_LONAQN_URL_ROOT),
-        lonaqn_group_name=os.getenv("LONAQN_GROUP_NAME", "London").strip()
-        or "London",
-        lonaqn_format=os.getenv("LONAQN_FORMAT", "Json").strip() or "Json",
         mysql_host=os.getenv("MYSQL_HOST", "localhost").strip() or "localhost",
         mysql_port=_env_int("MYSQL_PORT", 3306),
         mysql_user=os.getenv("MYSQL_USER", "project").strip() or "project",

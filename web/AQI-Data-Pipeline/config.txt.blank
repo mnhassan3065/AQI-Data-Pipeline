@@ -3,19 +3,19 @@
 # It is the single settings file used by the loaders, the web app and tests.
 
 # Breathe API
-BREATHE_URL_ROOT=https://breathe-london-7x54d7qf.ew.gateway.dev/
+BREATHE_URL_ROOT=<breath url root>
 BREATHE_API_KEY=replace-with-your-api-key
 
 # LONAQN API
-LONAQN_URL_ROOT=https://api.erg.ic.ac.uk/AirQuality/
+LONAQN_URL_ROOT=<lonaqn url root>
 LONAQN_GROUP_NAME=London
-LONAQN_FORMAT=Json
+LONAQN_FORMAT=XML
 
 # Local MySQL
-MYSQL_HOST=localhost
+MYSQL_HOST=<host>
 MYSQL_PORT=3306
-MYSQL_DATABASE=airquality
-MYSQL_USER=project
+MYSQL_DATABASE=<dbname>
+MYSQL_USER=<uid>
 MYSQL_PASSWORD=replace-with-a-strong-password
 
 # Docker Compose only: root password for the MySQL container
